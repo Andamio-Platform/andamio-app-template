@@ -70,6 +70,7 @@ import {
   type ProjectPrerequisite,
 } from "./use-project";
 import { GATEWAY_API_BASE } from "~/lib/api-utils";
+import { batchStatusFailureOf } from "~/lib/task-publish-prepare";
 import { normalizeProjectCommitmentStatus } from "./use-project-contributor";
 
 // =============================================================================
@@ -754,21 +755,6 @@ export interface TaskBatchStatusInput {
   tasks: TaskBatchStatusItem[];
 }
 
-/** Per-task result of a batch status update, in request order. */
-interface TaskBatchStatusResult {
-  index?: number;
-  task_hash?: string;
-  success?: boolean;
-  error?: string;
-}
-
-/** Response of POST /project/manager/tasks/batch-status. */
-interface TaskBatchStatusResponse {
-  /** True only when every task succeeded. */
-  success?: boolean;
-  results?: TaskBatchStatusResult[];
-}
-
 /**
  * Build the request body for POST /project/manager/tasks/batch-status.
  */
@@ -785,37 +771,16 @@ export function buildTaskBatchStatusBody(input: TaskBatchStatusInput) {
 }
 
 /**
- * Describe the tasks that failed in a batch status update, or return null
- * when all succeeded.
- *
- * The endpoint answers HTTP 200 even when some tasks fail (for example, a task
- * already on chain cannot change its hash): the other tasks are still written,
- * and each failure is reported in `results`.
- */
-export function describeTaskBatchStatusFailures(
-  response: TaskBatchStatusResponse,
-): string | null {
-  const failed = (response.results ?? []).filter((r) => r.success === false);
-  if (failed.length === 0) {
-    return response.success === false ? "One or more tasks failed to update" : null;
-  }
-  return failed
-    .map((r) => {
-      const id = r.index !== undefined ? `task ${r.index}` : `task ${r.task_hash ?? "?"}`;
-      return r.error ? `${id}: ${r.error}` : id;
-    })
-    .join("; ");
-}
-
-/**
  * Batch update task status
  *
  * Used before publishing tasks on chain: each task is moved to APPROVED with
  * the hash it will have on chain (`set_task_hash`), which links the task
- * record to the published task. Whether a task is on chain is read from the
- * chain, not set here.
+ * record to the published task. A publish that does not go through moves
+ * them back to DRAFT through the same route (the hash stays). Whether a task
+ * is on chain is read from the chain, not set here.
  *
- * Throws if the request fails or if any task in the batch fails.
+ * Throws if the request fails, or a `TaskBatchStatusFailure` (carrying the
+ * tasks that were updated) if any task in the batch fails.
  *
  * @example
  * ```tsx
@@ -862,11 +827,10 @@ export function useTaskBatchStatus() {
         throw new Error(`Failed to update task status: ${response.statusText} - ${errorText}`);
       }
 
-      const result = (await response.json()) as TaskBatchStatusResponse;
-      const failures = describeTaskBatchStatusFailures(result);
-      if (failures) {
-        throw new Error(`Failed to update task status: ${failures}`);
-      }
+      const result: unknown = await response.json();
+      // HTTP 200 can still carry per-task failures; the other tasks were written.
+      const failure = batchStatusFailureOf(result);
+      if (failure) throw failure;
 
       return result;
     },

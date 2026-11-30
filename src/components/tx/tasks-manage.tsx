@@ -34,6 +34,14 @@ import { TaskIcon, AddIcon, DeleteIcon, AlertIcon, LoadingIcon, SuccessIcon } fr
 import { toast } from "sonner";
 import { TRANSACTION_UI } from "~/config/transaction-ui";
 import { useTaskBatchStatus } from "~/hooks/api/project/use-project-manager";
+import {
+  approvedIndicesOf,
+  buildPrepareItems,
+  buildRevertItems,
+  describePrepareFailure,
+  describeSubmitFailureAfterPrepare,
+  leftApprovedAfterRevertError,
+} from "~/lib/task-publish-prepare";
 
 /**
  * ListValue - Array of [asset_class, quantity] tuples
@@ -338,28 +346,54 @@ export function TasksManage({
     }
 
     // =========================================================================
-    // PRE-POPULATE TASK HASHES IN DB BEFORE TX SUBMISSION
+    // LINK EACH DRAFT TO ITS ON-CHAIN TASK BEFORE THE TRANSACTION
     // =========================================================================
     // Move each draft task to APPROVED with its computed on-chain hash. Setting
     // the hash links the task record to the task once it is published; whether
-    // it is on chain is then read from the chain.
-    if (computedHashes.length > 0 && preConfiguredTaskIndices) {
+    // it is on chain is then read from the chain. A failed write stops here, so
+    // nothing is submitted for a task with no record.
+    //
+    // A publish that does not go through moves the rows it marked back to
+    // DRAFT (the hash stays), so they can be edited and deleted again. See
+    // `~/lib/task-publish-prepare`.
+
+    // Move `indices` back to DRAFT. Resolves to how many it could NOT move.
+    const revertTasks = async (indices: number[]): Promise<number> => {
+      if (indices.length === 0) return 0;
       try {
-        console.log("[TasksManage] Pre-populating task hashes via batch-status...");
         await batchStatus.mutateAsync({
           projectId: projectNftPolicyId,
           contributorStateId,
-          tasks: computedHashes.map((h) => ({
-            index: h.taskIndex,
-            set_task_hash: h.taskHash,
-            status: "APPROVED" as const,
-          })),
+          tasks: buildRevertItems(indices),
         });
-        console.log("[TasksManage] Task hashes pre-populated successfully");
+        return 0;
+      } catch (revertError) {
+        console.error("[TasksManage] Failed to return tasks to draft:", revertError);
+        return leftApprovedAfterRevertError(indices, revertError);
+      }
+    };
+
+    // Rows this attempt has moved to APPROVED, and whether the transaction
+    // reached the chain (after which the rows must stay APPROVED).
+    let markedIndices: number[] = [];
+    let submitted = false;
+
+    if (computedHashes.length > 0 && preConfiguredTaskIndices) {
+      try {
+        console.log("[TasksManage] Setting task hashes via batch-status...");
+        await batchStatus.mutateAsync({
+          projectId: projectNftPolicyId,
+          contributorStateId,
+          tasks: buildPrepareItems(computedHashes),
+        });
+        markedIndices = computedHashes.map((h) => h.taskIndex);
+        console.log("[TasksManage] Task hashes set successfully");
       } catch (batchError) {
-        console.error("[TasksManage] Failed to pre-populate task hashes:", batchError);
+        console.error("[TasksManage] Failed to set task hashes:", batchError);
+        // A half-applied batch moved some rows; move those back first.
+        const leftApproved = await revertTasks(approvedIndicesOf(batchError));
         toast.error("Failed to prepare tasks", {
-          description: "Could not update task records before submission. Please try again.",
+          description: describePrepareFailure(batchError, leftApproved),
         });
         return;
       }
@@ -382,6 +416,7 @@ export function TasksManage({
       txType: "PROJECT_MANAGER_TASKS_MANAGE",
       params: txParams,
       onSuccess: (txResult) => {
+        submitted = true;
         console.log("[TasksManage] TX submitted successfully!", txResult);
         // Notify parent that TX is in flight (keeps component mounted)
         // Do NOT call onSuccess here — wait for gateway confirmation in onComplete
@@ -389,6 +424,21 @@ export function TasksManage({
       },
       onError: (txError) => {
         console.error("[TasksManage] Error:", txError);
+        // The build, the wallet signature or the submission failed after the
+        // rows were marked APPROVED. Move them back to DRAFT; the transaction
+        // hook's own toast says why it failed, and this one only appears when
+        // rows could not be moved back.
+        if (!submitted && markedIndices.length > 0) {
+          const toRevert = markedIndices;
+          markedIndices = [];
+          void revertTasks(toRevert).then((leftApproved) => {
+            if (leftApproved > 0) {
+              toast.warning("Tasks were left approved for publishing", {
+                description: describeSubmitFailureAfterPrepare(leftApproved),
+              });
+            }
+          });
+        }
       },
     });
   };

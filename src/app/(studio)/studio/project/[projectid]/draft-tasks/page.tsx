@@ -358,7 +358,7 @@ export default function DraftTasksPage() {
       console.error("Error deleting task:", err);
       const message = err instanceof Error ? err.message : "Failed to delete task";
       // "Bad Request" typically means the task was already published or is no
-      // longer a draft (e.g., APPROVED after a publish attempt).
+      // longer a draft (e.g., APPROVED while a publish is in progress).
       if (message.includes("Bad Request")) {
         setError("This task may have already been published. Try refreshing the page to see the latest status.");
       } else {

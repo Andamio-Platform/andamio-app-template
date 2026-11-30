@@ -340,8 +340,9 @@ export function TasksManage({
     // =========================================================================
     // PRE-POPULATE TASK HASHES IN DB BEFORE TX SUBMISSION
     // =========================================================================
-    // Set task_hash and status=PENDING_TX on each draft task so the gateway's
-    // batch-status lookup by task_hash succeeds after on-chain confirmation.
+    // Move each draft task to APPROVED with its computed on-chain hash. Setting
+    // the hash links the task record to the task once it is published; whether
+    // it is on chain is then read from the chain.
     if (computedHashes.length > 0 && preConfiguredTaskIndices) {
       try {
         console.log("[TasksManage] Pre-populating task hashes via batch-status...");
@@ -351,7 +352,7 @@ export function TasksManage({
           tasks: computedHashes.map((h) => ({
             index: h.taskIndex,
             set_task_hash: h.taskHash,
-            status: "PENDING_TX" as const,
+            status: "APPROVED" as const,
           })),
         });
         console.log("[TasksManage] Task hashes pre-populated successfully");

@@ -66,9 +66,6 @@ function getLifecycleFromStatus(status: string | undefined): TaskLifecycle {
       return "refused";
     case "DENIED":
       return "denied";
-    case "AWAITING_SUBMISSION":
-    case "PENDING_TX_COMMIT":
-    case "PENDING_TX_ASSESS":
     case "DRAFT":
       return "in_progress";
     default:
@@ -193,6 +190,8 @@ export default function DraftTasksPage() {
   const taskLifecycleMap = useMemo(() => {
     const map = new Map<string, TaskLifecycleInfo>();
     for (const commitment of allCommitments) {
+      // A contributor who left no longer says anything about the task's state.
+      if (commitment.commitmentStatus === "ABANDONED") continue;
       const existing = map.get(commitment.taskHash);
       // Keep the most "advanced" commitment per taskHash
       // Priority: pending_review > in_progress > accepted > refused > denied
@@ -358,8 +357,8 @@ export default function DraftTasksPage() {
     } catch (err) {
       console.error("Error deleting task:", err);
       const message = err instanceof Error ? err.message : "Failed to delete task";
-      // "Bad Request" typically means the task was already published or its
-      // status changed (e.g., PENDING_TX after a publish attempt). See andamio-api#195.
+      // "Bad Request" typically means the task was already published or is no
+      // longer a draft (e.g., APPROVED after a publish attempt).
       if (message.includes("Bad Request")) {
         setError("This task may have already been published. Try refreshing the page to see the latest status.");
       } else {

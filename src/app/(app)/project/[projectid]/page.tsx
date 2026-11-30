@@ -98,7 +98,7 @@ export default function ProjectDetailPage() {
     const hasCommitted = myCommitments.some(c =>
       c.commitmentStatus === "COMMITTED" ||
       c.commitmentStatus === "REFUSED" ||
-      c.commitmentStatus === "PENDING_TX_COMMIT"
+      c.commitmentStatus === "DRAFT"
     );
     if (hasCommitted) return "task_pending" as const;
 

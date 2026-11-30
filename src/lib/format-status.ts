@@ -5,10 +5,8 @@
 
 const COMMITMENT_STATUS_LABELS: Record<string, string> = {
   AWAITING_SUBMISSION: "Awaiting Submission",
-  COMMITTED: "Committed",
+  COMMITTED: "Awaiting Review", // project: submitted on chain, not yet assessed
   SUBMITTED: "Submitted", // course domain still uses SUBMITTED
-  PENDING_TX_COMMIT: "Joining...",
-  PENDING_TX_ASSESS: "Under Review",
   ACCEPTED: "Accepted",
   REFUSED: "Needs Revision",
   DENIED: "Denied",
@@ -18,11 +16,12 @@ const COMMITMENT_STATUS_LABELS: Record<string, string> = {
   CREDENTIAL_CLAIMED: "Credential Earned",
   REWARDS_CLAIMED: "Rewards Claimed",
   REWARDED: "Reward Claimed",
+  ABANDONED: "Left",
 };
 
 const TASK_STATUS_LABELS: Record<string, string> = {
   DRAFT: "Draft",
-  PENDING_TX: "Publishing...",
+  APPROVED: "Publishing...", // linked to its on-chain hash, not on chain yet
   PUBLISHED: "Published",
   FUNDED: "Funded",
   ON_CHAIN: "Live",

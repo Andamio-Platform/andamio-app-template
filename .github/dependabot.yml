@@ -23,8 +23,9 @@ updates:
       prefix: "chore(deps)"
     groups:
       # Families whose packages require each other at one exact version: each
-      # moves as one update, or npm ci fails with ERESOLVE. A dependency joins
-      # the first group it matches, so these stay above production-minor.
+      # moves as one update, or npm ci fails with ERESOLVE. Group order alone
+      # did not keep them out of production-minor, so the broad groups below
+      # exclude them by name.
       tiptap:
         patterns:
           - "@tiptap/*"
@@ -37,12 +38,18 @@ updates:
         update-types:
           - "minor"
           - "patch"
+        exclude-patterns:
+          - "@tiptap/*"
+          - "@trpc/*"
       # Group all dev dependency updates
       dev-dependencies:
         dependency-type: "development"
         update-types:
           - "minor"
           - "patch"
+        exclude-patterns:
+          - "@tiptap/*"
+          - "@trpc/*"
     ignore:
       # Ignore major version updates for core frameworks (handle manually)
       - dependency-name: "next"

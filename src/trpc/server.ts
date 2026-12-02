@@ -1,10 +1,11 @@
 import "server-only";
 
-import { createHydrationHelpers } from "@trpc/react-query/rsc";
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { headers } from "next/headers";
-import { cache } from "react";
+import { cache, createElement, type ReactNode } from "react";
 
-import { createCaller, type AppRouter } from "~/server/api/root";
+import { appRouter, createCaller, type AppRouter } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
 import { createQueryClient } from "./query-client";
 
@@ -21,10 +22,29 @@ const createContext = cache(async () => {
   });
 });
 
-const getQueryClient = cache(createQueryClient);
-const caller = createCaller(createContext);
+/** One query client per server request. */
+export const getQueryClient = cache(createQueryClient);
 
-export const { trpc: api, HydrateClient } = createHydrationHelpers<AppRouter>(
-  caller,
-  getQueryClient,
-);
+/**
+ * Query options for prefetching in a React Server Component:
+ *
+ * @example
+ * void getQueryClient().prefetchQuery(trpc.example.hello.queryOptions({ text: "world" }));
+ */
+export const trpc = createTRPCOptionsProxy<AppRouter>({
+  ctx: createContext,
+  router: appRouter,
+  queryClient: getQueryClient,
+});
+
+/** Calls a procedure directly from a React Server Component, with no cache. */
+export const caller = createCaller(createContext);
+
+/** Hands the queries prefetched on the server to the client components below it. */
+export function HydrateClient(props: { children: ReactNode }) {
+  return createElement(
+    HydrationBoundary,
+    { state: dehydrate(getQueryClient()) },
+    props.children,
+  );
+}

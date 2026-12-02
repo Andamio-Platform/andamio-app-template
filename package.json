@@ -90,6 +90,7 @@
     "lucide-react": "^1.73.0",
     "next": "^16.4.6",
     "next-themes": "^0.4.6",
+    "npm": "file:stubs/npm-unused",
     "react": "^19.2.4",
     "react-day-picker": "^9.14.0",
     "react-dom": "^19.2.4",
@@ -132,7 +133,7 @@
   },
   "packageManager": "npm@10.9.3",
   "overrides": {
-    "npm": "npm:@favware/skip-dependency@1.2.2",
+    "npm": "$npm",
     "@cardano-sdk/core": {
       "ip-address": "^10.7.5"
     },

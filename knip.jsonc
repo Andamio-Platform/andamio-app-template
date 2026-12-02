@@ -13,6 +13,9 @@
     // shadcn/ui components, kept as the shadcn CLI writes them so updates apply cleanly.
     "src/components/ui/**": ["exports", "types"]
   },
-  // Run through `npx` from scripts/generate-types.sh, which Knip does not read.
-  "ignoreDependencies": ["swagger-typescript-api"]
+  // stubs/ holds empty stand-ins for packages that dependencies declare but never load.
+  "ignore": ["stubs/**"],
+  // swagger-typescript-api runs through `npx` from scripts/generate-types.sh,
+  // which Knip does not read. npm points at stubs/npm-unused (see its index.js).
+  "ignoreDependencies": ["swagger-typescript-api", "npm"]
 }

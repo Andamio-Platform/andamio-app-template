@@ -1,0 +1,7 @@
+{
+  "name": "npm-unused-stub",
+  "version": "0.0.0-unused",
+  "description": "Empty stand-in for the npm package that old @cardano-sdk/crypto releases declare but never import (see the npm entries in the root package.json).",
+  "private": true,
+  "main": "index.js"
+}

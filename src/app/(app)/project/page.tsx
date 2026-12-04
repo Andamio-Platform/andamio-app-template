@@ -44,9 +44,11 @@ function ProjectCatalogContent() {
 
   const [tab, setTab] = useState<OwnershipTab>("all");
 
-  const projects = tab === "mine" ? ownedProjects : allProjects;
-  const isLoading = tab === "mine" ? ownedLoading : allLoading;
-  const error = tab === "mine" ? ownedError : allError;
+  const activeTab: OwnershipTab = isAuthenticated ? tab : "all";
+
+  const projects = activeTab === "mine" ? ownedProjects : allProjects;
+  const isLoading = activeTab === "mine" ? ownedLoading : allLoading;
+  const error = activeTab === "mine" ? ownedError : allError;
 
   // Filter state — initialize from URL search params (e.g. ?filter=qualified)
   const initialFilter = searchParams.get("filter") as EligibilityFilter | null;
@@ -99,7 +101,7 @@ function ProjectCatalogContent() {
         if (!project.title?.toLowerCase().includes(q) && !project.description?.toLowerCase().includes(q)) return false;
       }
       if (categoryFilter !== "all" && project.category !== categoryFilter) return false;
-      if (isAuthenticated && tab === "all" && eligibilityFilter !== "all" && project.projectId) {
+      if (isAuthenticated && activeTab === "all" && eligibilityFilter !== "all" && project.projectId) {
         const eligibility = eligibilityMap.get(project.projectId);
         if (!eligibility) return false;
         switch (eligibilityFilter) {
@@ -110,7 +112,7 @@ function ProjectCatalogContent() {
       }
       return true;
     });
-  }, [projects, searchQuery, categoryFilter, eligibilityFilter, tab, isAuthenticated, eligibilityMap]);
+  }, [projects, searchQuery, categoryFilter, eligibilityFilter, activeTab, isAuthenticated, eligibilityMap]);
 
   const qualifiedCount = isAuthenticated
     ? Array.from(eligibilityMap.values()).filter((e) => e.eligible).length
@@ -138,7 +140,7 @@ function ProjectCatalogContent() {
       <AndamioPageHeader
         title="Projects"
         description={
-          tab === "mine"
+          activeTab === "mine"
             ? "Projects you own and manage."
             : isAuthenticated
             ? "Browse projects and see which ones you qualify for based on your completed courses."
@@ -151,21 +153,21 @@ function ProjectCatalogContent() {
         {isAuthenticated && (
           <>
             <Button
-              variant={tab === "all" ? "secondary" : "outline"}
+              variant={activeTab === "all" ? "secondary" : "outline"}
               size="sm"
-              className={`h-7 text-xs ${tab === "all" ? "font-medium" : ""}`}
+              className={`h-7 text-xs ${activeTab === "all" ? "font-medium" : ""}`}
               onClick={() => { setTab("all"); setEligibilityFilter("all"); }}
             >
-              {tab === "all" && <SuccessIcon className="h-3 w-3 mr-1" />}
+              {activeTab === "all" && <SuccessIcon className="h-3 w-3 mr-1" />}
               All Projects
             </Button>
             <Button
-              variant={tab === "mine" ? "secondary" : "outline"}
+              variant={activeTab === "mine" ? "secondary" : "outline"}
               size="sm"
-              className={`h-7 text-xs ${tab === "mine" ? "font-medium" : ""}`}
+              className={`h-7 text-xs ${activeTab === "mine" ? "font-medium" : ""}`}
               onClick={() => { setTab("mine"); setEligibilityFilter("all"); }}
             >
-              {tab === "mine" && <SuccessIcon className="h-3 w-3 mr-1" />}
+              {activeTab === "mine" && <SuccessIcon className="h-3 w-3 mr-1" />}
               My Projects
             </Button>
             <div className="w-px bg-border mx-1 self-stretch" />
@@ -176,7 +178,7 @@ function ProjectCatalogContent() {
           <ProjectIcon className="h-4 w-4 mr-1.5" />
           {projects?.length ?? 0} {(projects?.length ?? 0) === 1 ? "project" : "projects"}
         </AndamioBadge>
-        {isAuthenticated && tab === "all" && qualifiedCount > 0 && (
+        {isAuthenticated && activeTab === "all" && qualifiedCount > 0 && (
           <AndamioBadge variant="outline" className="text-sm px-3 py-1.5 text-primary border-primary/30">
             <CredentialIcon className="h-4 w-4 mr-1.5" />
             {qualifiedCount} qualified
@@ -185,18 +187,18 @@ function ProjectCatalogContent() {
       </div>
 
       {/* Empty states */}
-      {(!projects || projects.length === 0) && tab === "all" && (
+      {(!projects || projects.length === 0) && activeTab === "all" && (
         <AndamioEmptyState
           icon={ProjectIcon}
           title="No Published Projects"
           description="There are currently no published projects available. Check back later."
         />
       )}
-      {(!projects || projects.length === 0) && tab === "mine" && (
+      {(!projects || projects.length === 0) && activeTab === "mine" && (
         <AndamioEmptyState
           icon={ProjectIcon}
           title="No Projects Yet"
-          description="You haven't created any projects. Use andamio init or the Studio to create your first project."
+          description="You haven't created any projects. Use the Studio to create your first project."
         />
       )}
 
@@ -215,7 +217,7 @@ function ProjectCatalogContent() {
 
           <div className="flex flex-wrap gap-2">
             {/* Eligibility filters — all tab only */}
-            {isAuthenticated && tab === "all" && (
+            {isAuthenticated && activeTab === "all" && (
               <>
                 <Button variant={eligibilityFilter === "all" ? "secondary" : "outline"} size="sm" className={`h-7 text-xs ${eligibilityFilter === "all" ? "font-medium" : ""}`} onClick={() => setEligibilityFilter("all")}>
                   {eligibilityFilter === "all" && <SuccessIcon className="h-3 w-3 mr-1" />}All
@@ -235,7 +237,7 @@ function ProjectCatalogContent() {
             {/* Category filter */}
             {categories.length > 0 && (
               <>
-                {isAuthenticated && tab === "all" && <div className="w-px bg-border mx-1" />}
+                {isAuthenticated && activeTab === "all" && <div className="w-px bg-border mx-1" />}
                 <Button variant={categoryFilter === "all" ? "secondary" : "outline"} size="sm" className={`h-7 text-xs ${categoryFilter === "all" ? "font-medium" : ""}`} onClick={() => setCategoryFilter("all")}>
                   {categoryFilter === "all" && <SuccessIcon className="h-3 w-3 mr-1" />}All Categories
                 </Button>

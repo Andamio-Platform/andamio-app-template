@@ -34,9 +34,11 @@ export default function CoursePage() {
   const { data: ownedCourses = [], isLoading: ownedLoading, error: ownedError } = useOwnerCourses();
   const { data: studentCourses } = useStudentCourses();
 
-  const courses = tab === "mine" ? ownedCourses : allCourses;
-  const isLoading = tab === "mine" ? ownedLoading : allLoading;
-  const error = tab === "mine" ? ownedError : allError;
+  const activeTab: OwnershipTab = isAuthenticated ? tab : "all";
+
+  const courses = activeTab === "mine" ? ownedCourses : allCourses;
+  const isLoading = activeTab === "mine" ? ownedLoading : allLoading;
+  const error = activeTab === "mine" ? ownedError : allError;
 
   // Build enrollment map for authenticated users
   const enrollmentMap = useMemo(() => {
@@ -72,7 +74,7 @@ export default function CoursePage() {
       <AndamioPageHeader
         title="Courses"
         description={
-          tab === "mine"
+          activeTab === "mine"
             ? "Courses you own and manage."
             : "Browse available courses and start building your skills."
         }
@@ -83,21 +85,21 @@ export default function CoursePage() {
         {isAuthenticated && (
           <>
             <Button
-              variant={tab === "all" ? "secondary" : "outline"}
+              variant={activeTab === "all" ? "secondary" : "outline"}
               size="sm"
-              className={`h-7 text-xs ${tab === "all" ? "font-medium" : ""}`}
+              className={`h-7 text-xs ${activeTab === "all" ? "font-medium" : ""}`}
               onClick={() => setTab("all")}
             >
-              {tab === "all" && <SuccessIcon className="h-3 w-3 mr-1" />}
+              {activeTab === "all" && <SuccessIcon className="h-3 w-3 mr-1" />}
               All Courses
             </Button>
             <Button
-              variant={tab === "mine" ? "secondary" : "outline"}
+              variant={activeTab === "mine" ? "secondary" : "outline"}
               size="sm"
-              className={`h-7 text-xs ${tab === "mine" ? "font-medium" : ""}`}
+              className={`h-7 text-xs ${activeTab === "mine" ? "font-medium" : ""}`}
               onClick={() => setTab("mine")}
             >
-              {tab === "mine" && <SuccessIcon className="h-3 w-3 mr-1" />}
+              {activeTab === "mine" && <SuccessIcon className="h-3 w-3 mr-1" />}
               My Courses
             </Button>
             <div className="w-px bg-border mx-1 self-stretch" />
@@ -111,18 +113,18 @@ export default function CoursePage() {
       </div>
 
       {/* Empty states */}
-      {courses.length === 0 && tab === "all" && (
+      {courses.length === 0 && activeTab === "all" && (
         <AndamioEmptyState
           icon={CourseIcon}
           title="No Courses Available Yet"
           description="Courses are being prepared. Check back later."
         />
       )}
-      {courses.length === 0 && tab === "mine" && (
+      {courses.length === 0 && activeTab === "mine" && (
         <AndamioEmptyState
           icon={CourseIcon}
           title="No Courses Yet"
-          description="You haven't created any courses. Use andamio init or the Studio to create your first course."
+          description="You haven't created any courses. Use the Studio to create your first course."
         />
       )}
 

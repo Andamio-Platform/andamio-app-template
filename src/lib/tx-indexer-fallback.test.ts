@@ -77,15 +77,12 @@ describe("tx-indexer-fallback", () => {
       }
     });
 
-    it("resolves(updated) when content.pending_tx_hash matches and commitment_status is COMMITTED (no submission_tx)", async () => {
+    it("resolves(updated) from on_chain_status when commitment_status is absent", async () => {
       const fetcher = async () =>
         jsonResponse({
           data: {
-            submission_tx: undefined,
-            content: {
-              pending_tx_hash: TX_HASH,
-              commitment_status: "COMMITTED",
-            },
+            submission_tx: TX_HASH,
+            on_chain_status: "committed",
           },
         });
       const result = await recoverProjectContributor(
@@ -96,7 +93,23 @@ describe("tx-indexer-fallback", () => {
       assert.deepEqual(result, { kind: "resolved", state: "updated" });
     });
 
-    it("resolves(failed) with last_error when submission_tx matches and status is DRAFT", async () => {
+    it("returns unresolved for a saved draft that does not reference the TX (nothing on chain yet)", async () => {
+      const fetcher = async () =>
+        jsonResponse({
+          data: {
+            on_chain_status: "pending",
+            content: { commitment_status: "DRAFT" },
+          },
+        });
+      const result = await recoverProjectContributor(
+        PROJECT_CTX,
+        TX_HASH,
+        fetcher,
+      );
+      assert.deepEqual(result, { kind: "unresolved" });
+    });
+
+    it("returns unresolved when status is DRAFT even if submission_tx matches", async () => {
       const fetcher = async () =>
         jsonResponse({
           data: {
@@ -109,23 +122,17 @@ describe("tx-indexer-fallback", () => {
         TX_HASH,
         fetcher,
       );
-      assert.equal(result.kind, "resolved");
-      if (result.kind === "resolved") {
-        assert.equal(result.state, "failed");
-        assert.equal(typeof result.last_error, "string");
-        assert.ok(
-          (result.last_error ?? "").length > 0,
-          "last_error should be a human-readable sentence",
-        );
-      }
+      assert.deepEqual(result, { kind: "unresolved" });
     });
 
-    it("returns unresolved when status is PENDING_TX_COMMIT (still confirming)", async () => {
+    it("does not link through content.pending_tx_hash (no longer returned)", async () => {
       const fetcher = async () =>
         jsonResponse({
           data: {
-            submission_tx: TX_HASH,
-            content: { commitment_status: "PENDING_TX_COMMIT" },
+            content: {
+              pending_tx_hash: TX_HASH,
+              commitment_status: "COMMITTED",
+            },
           },
         });
       const result = await recoverProjectContributor(
@@ -136,15 +143,12 @@ describe("tx-indexer-fallback", () => {
       assert.deepEqual(result, { kind: "unresolved" });
     });
 
-    it("returns unresolved when neither submission_tx nor content.pending_tx_hash links to txHash (linkage mismatch)", async () => {
+    it("returns unresolved when submission_tx does not link to txHash (linkage mismatch)", async () => {
       const fetcher = async () =>
         jsonResponse({
           data: {
             submission_tx: "different-tx",
-            content: {
-              pending_tx_hash: "another-tx",
-              commitment_status: "COMMITTED",
-            },
+            content: { commitment_status: "COMMITTED" },
           },
         });
       const result = await recoverProjectContributor(

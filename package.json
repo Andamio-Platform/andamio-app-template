@@ -17,6 +17,7 @@
     "preview": "next build && next start",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "seed": "tsx scripts/seed.ts",
     "test:unit": "SKIP_ENV_VALIDATION=true find src \\( -name '*.test.ts' -o -name '*.test.tsx' \\) -exec tsx --test {} +",
     "knip": "SKIP_ENV_VALIDATION=true knip"
   },

@@ -29,7 +29,6 @@ import {
   AlertIcon,
   SuccessIcon,
   PendingIcon,
-  OnChainIcon,
 } from "~/components/icons";
 import { useProject, useProjectTasks } from "~/hooks/api/project/use-project";
 import { ProjectCredentialClaim } from "~/components/tx";
@@ -73,7 +72,7 @@ function getCommitmentCardTitle(
   if (status === "REFUSED") return { label: "Resubmission Needed", icon: "alert" };
   if (status === "REWARDED") return { label: "Reward Claimed", icon: "success" };
   if (status === "ACCEPTED") return { label: "Task Accepted", icon: "success" };
-  if (status === "PENDING_TX_COMMIT") return { label: "Awaiting Confirmation", icon: "pending" };
+  if (status === "DRAFT") return { label: "Not on Chain Yet", icon: "pending" };
   return { label: "Task Pending Review", icon: "pending" };
 }
 
@@ -96,8 +95,8 @@ function getCommitmentCardDescription(
   if (status === "COMMITTED") {
     return "Evidence submitted. Waiting for manager review.";
   }
-  if (status === "PENDING_TX_COMMIT") {
-    return "Waiting for blockchain confirmation.";
+  if (status === "DRAFT") {
+    return "Your evidence is saved but not submitted on chain yet. If you just signed the transaction, this updates once it confirms.";
   }
   return "Your submission is awaiting manager review.";
 }
@@ -155,13 +154,13 @@ function MyContributionsContent() {
 
   const isEligible = eligibility === null || eligibility.eligible;
 
-  // Defensive dedup by taskHash — API deduplicates server-side (andamio-api#293),
-  // but we keep client-side dedup for cache merge edge cases and richer
-  // status priority (REFUSED, PENDING_TX_COMMIT) beyond the API's rule.
+  // Defensive dedup by taskHash — the API deduplicates server-side, but we keep
+  // client-side dedup for cache merge edge cases and richer status priority
+  // (REFUSED, DRAFT) beyond the API's rule.
   const commitments = useMemo(() => {
     const STATUS_PRIORITY: Record<string, number> = {
       REFUSED: 6, COMMITTED: 5, DENIED: 7,
-      PENDING_TX_COMMIT: 3, REWARDED: 4, ACCEPTED: 2, UNKNOWN: 1,
+      DRAFT: 3, REWARDED: 4, ACCEPTED: 2, UNKNOWN: 1,
     };
     const byHash = new Map<string, ContributorCommitment>();
     for (const c of rawCommitments) {
@@ -221,7 +220,7 @@ function MyContributionsContent() {
   const pendingCommitments = commitments.filter(c =>
     c.commitmentStatus === "COMMITTED" ||
     c.commitmentStatus === "REFUSED" ||
-    c.commitmentStatus === "PENDING_TX_COMMIT"
+    c.commitmentStatus === "DRAFT"
   );
 
   const completedTaskCount = completedCommitments.length;
@@ -268,12 +267,12 @@ function MyContributionsContent() {
   const availableTaskCount = uniqueAvailableHashes.size;
 
   // Find the "active" commitment (the one that needs attention — pending or refused)
-  // Priority: DENIED > REFUSED > COMMITTED > PENDING_TX_COMMIT > ACCEPTED > REWARDED
+  // Priority: DENIED > REFUSED > COMMITTED > DRAFT > ACCEPTED > REWARDED
   const activeCommitment: ContributorCommitment | undefined =
     commitments.find(c => c.commitmentStatus === "DENIED") ??
     pendingCommitments.find(c => c.commitmentStatus === "REFUSED") ??
     pendingCommitments.find(c => c.commitmentStatus === "COMMITTED") ??
-    pendingCommitments.find(c => c.commitmentStatus === "PENDING_TX_COMMIT") ??
+    pendingCommitments.find(c => c.commitmentStatus === "DRAFT") ??
     // If no pending, show the most recent accepted (for the "next steps" CTA)
     acceptedCommitments[0] ??
     // If all completed tasks are rewarded, show the most recent one
@@ -287,7 +286,7 @@ function MyContributionsContent() {
     if (pendingCommitments.length > 0) {
       const activeStatus = activeCommitment?.commitmentStatus;
       if (activeStatus === "REFUSED") return "Resubmission Needed";
-      if (activeStatus === "PENDING_TX_COMMIT") return "Awaiting Confirmation";
+      if (activeStatus === "DRAFT") return "Not on Chain Yet";
       return "Task Pending";
     }
     if (isContributor) return "Active Contributor";
@@ -440,28 +439,6 @@ function MyContributionsContent() {
                   </div>
                   <div className="min-h-[100px] border rounded-lg bg-muted/20 p-4">
                     <ContentViewer content={activeCommitment.evidence} />
-                  </div>
-                </div>
-              )}
-
-              {/* Pending Transaction Status */}
-              {activeCommitment.pendingTxHash && (
-                <div className="p-4 rounded-lg bg-muted/30 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <OnChainIcon className="h-4 w-4 text-muted-foreground" />
-                      <AndamioText variant="small" className="font-medium">
-                        Pending Transaction
-                      </AndamioText>
-                    </div>
-                    <a
-                      href={getTransactionExplorerUrl(activeCommitment.pendingTxHash)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-mono text-xs text-primary hover:underline"
-                    >
-                      {activeCommitment.pendingTxHash.slice(0, 12)}...
-                    </a>
                   </div>
                 </div>
               )}

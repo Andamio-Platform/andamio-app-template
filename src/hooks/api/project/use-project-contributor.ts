@@ -511,7 +511,6 @@ export function useCreateCommitment() {
 export interface SubmitTaskEvidenceInput {
   taskHash: string;
   evidence: JSONContent;
-  evidenceHash: string;
 }
 
 /**
@@ -530,7 +529,6 @@ export interface SubmitTaskEvidenceInput {
  * submitEvidence.mutate({
  *   taskHash: "abc123...",
  *   evidence: tiptapContent,
- *   evidenceHash: computedHash,
  * });
  * ```
  */
@@ -548,7 +546,6 @@ export function useSubmitTaskEvidence() {
           body: JSON.stringify({
             task_hash: input.taskHash,
             evidence: input.evidence,
-            evidence_hash: input.evidenceHash,
           }),
         },
       );

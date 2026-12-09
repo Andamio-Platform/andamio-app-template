@@ -4,9 +4,7 @@
  */
 
 const COMMITMENT_STATUS_LABELS: Record<string, string> = {
-  AWAITING_SUBMISSION: "Awaiting Submission",
   COMMITTED: "Awaiting Review", // project: submitted on chain, not yet assessed
-  SUBMITTED: "Submitted", // course domain still uses SUBMITTED
   ACCEPTED: "Accepted",
   REFUSED: "Needs Revision",
   DENIED: "Denied",

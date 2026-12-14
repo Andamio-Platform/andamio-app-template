@@ -5,7 +5,7 @@ import { Inter, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 
 import { TRPCReactProvider } from "~/trpc/react";
-import { MeshProvider } from "~/components/providers/mesh-provider";
+import { WalletProvider } from "~/components/providers/wallet-provider";
 import { AuthProvider } from "~/components/providers/auth-provider";
 import { TxWatcherBridge } from "~/components/providers/tx-watcher-provider";
 import { Toaster } from "~/components/ui/sonner";
@@ -63,7 +63,7 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <MeshProvider>
+          <WalletProvider>
             <AuthProvider>
               <TRPCReactProvider>
                 <TxWatcherBridge>
@@ -72,7 +72,7 @@ export default function RootLayout({
               </TRPCReactProvider>
               <Toaster position="top-right" richColors closeButton />
             </AuthProvider>
-          </MeshProvider>
+          </WalletProvider>
         </ThemeProvider>
       </body>
     </html>

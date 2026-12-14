@@ -1,7 +1,7 @@
 /**
  * Tests for `useTransaction`'s load-bearing pure pieces and call-site contracts.
  *
- * The full hook can't run under `tsx --test` (it needs React, `@meshsdk/react`,
+ * The full hook can't run under `tsx --test` (it needs React, the wallet provider,
  * `~/env`, and a wallet). This suite exercises:
  *
  * 1. `validateRecoveryContext` — the kind/txType mismatch logic that must drop

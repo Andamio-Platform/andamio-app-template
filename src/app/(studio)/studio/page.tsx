@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { useTransaction } from "~/hooks/tx/use-transaction";
 import { useTxStream } from "~/hooks/tx/use-tx-stream";
@@ -36,7 +36,6 @@ import {
 import { AndamioBadge } from "~/components/andamio/andamio-badge";
 import { AndamioText } from "~/components/andamio/andamio-text";
 import { AndamioHeading } from "~/components/andamio/andamio-heading";
-import { getWalletAddressBech32 } from "~/lib/wallet-address";
 import { PendingProjectBanner } from "~/components/studio/pending-project-banner";
 import { pendingProject } from "~/lib/pending-project";
 import { useStudioContext } from "./studio-context";
@@ -375,11 +374,10 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
       }
 
       try {
-        // MeshSDK v2: use Bech32 variants (raw methods return hex now)
-        const changeAddress = await getWalletAddressBech32(wallet);
+        const changeAddress = await wallet.getChangeAddress();
         let usedAddresses: string[];
         try {
-          usedAddresses = await wallet.getUsedAddressesBech32();
+          usedAddresses = await wallet.getUsedAddresses();
         } catch {
           usedAddresses = [changeAddress];
         }

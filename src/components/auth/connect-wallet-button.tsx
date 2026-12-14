@@ -3,7 +3,11 @@
 import React from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useWallet, useWalletList } from "@meshsdk/react";
+import {
+  SOCIAL_LOGIN_WALLET_NAME,
+  useWallet,
+  useWalletList,
+} from "~/components/providers/wallet-provider";
 import type { Wallet } from "@meshsdk/common";
 import { Web3Wallet } from "@utxos/sdk";
 import type { EnableWeb3WalletOptions } from "@utxos/sdk";
@@ -35,7 +39,6 @@ import {
 } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { env } from "~/env";
-import { getWalletAddressBech32 } from "~/lib/wallet-address";
 import { WEB3_SERVICES_CONFIG } from "~/config/wallet";
 
 /* -------------------------------------------------------------------------- */
@@ -95,8 +98,6 @@ interface SocialProvider {
   name: string;
   icon: React.ReactNode;
 }
-
-const MESH_WEB3_WALLET_NAME = "Mesh Web3 Services";
 
 const SOCIAL_PROVIDERS: SocialProvider[] = [
   { id: "google", name: "Google", icon: <IconGoogle /> },
@@ -206,7 +207,7 @@ function ConnectedDropdown({ className }: { className?: string }) {
   const router = useRouter();
   const wallets = useWalletList();
   const connectedWallet = wallets.find((w) => w.id === name);
-  const isWeb3 = name === MESH_WEB3_WALLET_NAME;
+  const isWeb3 = name === SOCIAL_LOGIN_WALLET_NAME;
 
   const isBusy = isAuthenticating || isRestoringSession;
 
@@ -309,7 +310,7 @@ interface ConnectWalletButtonProps {
 /**
  * Drop-in replacement for Mesh's CardanoWallet.
  *
- * Uses Mesh's useWallet + useWalletList hooks with our own design system.
+ * Uses the app's useWallet + useWalletList hooks with our own design system.
  * Matches the original component structure: icon grid, tooltip names,
  * connected dropdown with copy address & disconnect.
  *
@@ -328,10 +329,9 @@ export function ConnectWalletButton({
   const [socialLoading, setSocialLoading] = React.useState<string | null>(null);
   const [mounted, setMounted] = React.useState(false);
   const wallets = useWalletList();
-  const { connect, connected, setWallet, setWeb3UserData, setPersist } = useWallet();
+  const { connect, connected, connectSocialLogin } = useWallet();
 
   React.useEffect(() => setMounted(true), []);
-  React.useEffect(() => { setPersist(persist); }, [persist, setPersist]);
   React.useEffect(() => {
     if (connected) onConnected?.();
   }, [connected, onConnected]);
@@ -378,16 +378,7 @@ export function ConnectWalletButton({
         }
 
         const web3Wallet = await Web3Wallet.enable(enableOpts);
-        const user = web3Wallet.getUser();
-        setWeb3UserData(user);
-
-        setWallet(
-          web3Wallet.cardano,
-          MESH_WEB3_WALLET_NAME,
-          persist
-            ? { walletAddress: await getWalletAddressBech32(web3Wallet.cardano), user }
-            : undefined
-        );
+        await connectSocialLogin(web3Wallet.cardano);
         setOpen(false);
       } catch {
         // User cancelled social login or popup blocked — stay on dialog
@@ -395,7 +386,7 @@ export function ConnectWalletButton({
         setSocialLoading(null);
       }
     },
-    [web3Services, persist, setWallet, setWeb3UserData]
+    [web3Services, connectSocialLogin]
   );
 
   if (connected) {

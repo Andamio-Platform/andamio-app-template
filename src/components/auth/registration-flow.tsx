@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import { ConnectWalletButton } from "~/components/auth/connect-wallet-button";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { useTransaction } from "~/hooks/tx/use-transaction";
@@ -22,7 +22,6 @@ import {
   LoadingIcon,
   ShieldIcon,
 } from "~/components/icons";
-import { getWalletAddressBech32 } from "~/lib/wallet-address";
 
 // Alias must contain only alphanumeric characters and underscores
 const ALIAS_PATTERN = /^[a-zA-Z0-9_]+$/;
@@ -70,11 +69,11 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
 
     void (async () => {
       try {
-        // MeshSDK v2: getUsedAddressesBech32() can throw InvalidStringError
-        // on some wallets, so use getWalletAddressBech32() as primary method
+        // getUsedAddresses() can throw on wallets whose CIP-30 response does
+        // not parse; fall back to the change address
         let bech32Address: string | undefined;
         try {
-          const addresses = await wallet.getUsedAddressesBech32();
+          const addresses = await wallet.getUsedAddresses();
           bech32Address = addresses[0];
         } catch {
           // Fallback: some wallet CIP-30 implementations return non-hex
@@ -82,7 +81,7 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
         }
 
         if (!bech32Address) {
-          bech32Address = await getWalletAddressBech32(wallet);
+          bech32Address = await wallet.getChangeAddress();
         }
 
         if (!bech32Address) {

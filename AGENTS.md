@@ -44,9 +44,8 @@ Cardano dApp starter: Next.js 15, tRPC v11, Tailwind CSS v4, Mesh SDK, shadcn/ui
 - shadcn Card uses `py-6` on card + `px-6` on children — don't add `p-6` to card (double horizontal padding)
 
 ### Wallet UI
-- **Never** import `@meshsdk/react/styles.css` — it bundles a full TW3 preflight that destroys our design system at any layer priority
-- **Never** import `CardanoWallet` from `@meshsdk/react` — use `ConnectWalletButton` from `~/components/auth/connect-wallet-button`
-- `ConnectWalletButton` uses Mesh hooks (`useWallet`, `useWalletList`) with our shadcn Dialog/Button/DropdownMenu/Tooltip
+- Wallet state comes from `useWallet` / `useWalletList` in `~/components/providers/wallet-provider`; call sites use its `AppWallet` interface (`~/lib/app-wallet`), never a Mesh or UTXOS wallet class directly
+- Connect UI is `ConnectWalletButton` from `~/components/auth/connect-wallet-button`, built on those hooks with our shadcn Dialog/Button/DropdownMenu/Tooltip
 - No `isDark`/`mounted`/`useTheme`/`WEB3_SERVICES_CONFIG` boilerplate needed — component handles its own theming via semantic colors
 
 ### Text Components

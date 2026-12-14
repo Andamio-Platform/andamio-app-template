@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import {
   authenticateWithWallet,
   storeJWT,
@@ -16,7 +16,6 @@ import { authLogger } from "~/lib/debug-logger";
 import { parseAuthErrorMessage } from "~/lib/auth-error-messages";
 import { env } from "~/env";
 import { GATEWAY_API_BASE } from "~/lib/api-utils";
-import { getWalletAddressBech32 } from "~/lib/wallet-address";
 import { pendingProject } from "~/lib/pending-project";
 
 /**
@@ -31,7 +30,7 @@ import { pendingProject } from "~/lib/pending-project";
  */
 async function syncAccessTokenFromWallet(
   wallet: {
-    getBalanceMesh: () => Promise<Array<{ unit: string; quantity: string }>>;
+    getBalance: () => Promise<Array<{ unit: string; quantity: string }>>;
   },
   currentUser: AuthUser | null,
   jwt: string,
@@ -49,7 +48,7 @@ async function syncAccessTokenFromWallet(
   // First, detect the access token in wallet (outside try-catch for API call)
   let alias: string | undefined;
   try {
-    const assets = await wallet.getBalanceMesh();
+    const assets = await wallet.getBalance();
     const ACCESS_TOKEN_POLICY_ID = env.NEXT_PUBLIC_ACCESS_TOKEN_POLICY_ID;
 
     // Find access token in wallet
@@ -228,8 +227,8 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
         // Timeout protects against wallet extension not being fully ready on first page load
         const [walletAddress, assets] = await withTimeout(
           Promise.all([
-            getWalletAddressBech32(wallet),
-            payload.accessTokenAlias ? wallet.getBalanceMesh() : Promise.resolve(null),
+            wallet.getChangeAddress(),
+            payload.accessTokenAlias ? wallet.getBalance() : Promise.resolve(null),
           ]),
           15_000,
           "JWT validation wallet queries",
@@ -327,7 +326,7 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
       // Get wallet address in bech32 format (v2 provides explicit bech32 method)
       // Timeout protects against wallet extension not being fully ready
       const bech32Address = await withTimeout(
-        getWalletAddressBech32(wallet), 10_000, "Wallet address request"
+        wallet.getChangeAddress(), 10_000, "Wallet address request"
       );
 
       if (!bech32Address || bech32Address.length < 10) {
@@ -347,9 +346,7 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
           authLogger.debug("Signing nonce:", { nonce: nonce.slice(0, 20) + "...", length: nonce.length });
           authLogger.debug("Using bech32 address for signing:", bech32Address);
 
-          // Mesh SDK v2: signData(address: string, payload: string)
-          // Note: address comes FIRST, payload second (swapped from v1)
-          // CIP-30 requires hex-encoded payload - see GitHub issue #394
+          // CIP-30 signData takes a hex-encoded payload
           const nonceHex = stringToHex(nonce);
           const signature = await wallet.signData(bech32Address, nonceHex);
           return signature;
@@ -359,7 +356,7 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
         convertUTF8: false, // Try false first, can be made configurable
         getAssets: async () => {
           // Get wallet assets to detect access token
-          const assets = await wallet.getBalanceMesh();
+          const assets = await wallet.getBalance();
           return assets;
         },
       });
@@ -494,7 +491,7 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
     const checkWalletMatch = async () => {
       try {
         // Get current wallet address in bech32 format
-        const currentWalletAddress = await getWalletAddressBech32(wallet);
+        const currentWalletAddress = await wallet.getChangeAddress();
 
         // Compare with authenticated user's address
         if (currentWalletAddress !== user.cardanoBech32Addr) {

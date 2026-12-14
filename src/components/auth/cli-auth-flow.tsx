@@ -2,10 +2,9 @@
 
 import React from "react";
 import { useSearchParams } from "next/navigation";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import { authenticateWithWallet, type AuthResponse } from "~/lib/andamio-auth";
 import { withTimeout } from "~/lib/promise-utils";
-import { getWalletAddressBech32 } from "~/lib/wallet-address";
 import { stringToHex } from "~/lib/access-token-utils";
 import { authLogger } from "~/lib/debug-logger";
 import { ConnectWalletButton } from "~/components/auth/connect-wallet-button";
@@ -233,7 +232,7 @@ export function CliAuthFlow() {
       // Capture starting address for wallet switch detection
       // Timeout protects against wallet extension not being fully ready
       const startAddress = await withTimeout(
-        getWalletAddressBech32(wallet), 10_000, "Wallet address request"
+        wallet.getChangeAddress(), 10_000, "Wallet address request"
       );
 
       if (signal.aborted) return;
@@ -251,7 +250,7 @@ export function CliAuthFlow() {
         getAssets: async () => {
           if (signal.aborted)
             throw new DOMException("Aborted", "AbortError");
-          return wallet.getBalanceMesh();
+          return wallet.getBalance();
         },
       });
 
@@ -259,7 +258,7 @@ export function CliAuthFlow() {
       if (!mountedRef.current || signal.aborted) return;
 
       try {
-        const currentAddress = await getWalletAddressBech32(wallet);
+        const currentAddress = await wallet.getChangeAddress();
         if (currentAddress !== startAddress) {
           throw new Error("Wallet changed during authentication");
         }

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import {
   V1_ACCESS_TOKEN_POLICY_ID,
@@ -116,12 +116,13 @@ export function AccessTokenOnboarding({
     }
 
     let cancelled = false;
+    const connectedWallet = wallet;
 
     async function scanForV2Token() {
       setV2Scanning(true);
       try {
         const assets = await withTimeout(
-          wallet.getBalanceMesh(),
+          connectedWallet.getBalance(),
           WALLET_SCAN_TIMEOUT_MS,
           "V2 access-token scan"
         );
@@ -177,12 +178,13 @@ export function AccessTokenOnboarding({
     }
 
     let cancelled = false;
+    const connectedWallet = wallet;
 
     async function scanForV1Token() {
       setV1Scanning(true);
       try {
         const assets = await withTimeout(
-          wallet.getBalanceMesh(),
+          connectedWallet.getBalance(),
           WALLET_SCAN_TIMEOUT_MS,
           "V1 access-token scan"
         );

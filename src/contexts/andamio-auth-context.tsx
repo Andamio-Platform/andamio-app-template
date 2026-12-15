@@ -131,7 +131,6 @@ interface AndamioAuthContextType {
   isRestoringSession: boolean;
   authError: string | null;
   isWalletConnected: boolean;
-  popupBlocked: boolean;
 
   // Actions
   authenticate: () => Promise<void>;
@@ -169,7 +168,6 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [isRestoringSession, setIsRestoringSession] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [popupBlocked, setPopupBlocked] = useState(false);
   // Track if JWT validation is in progress
   const isValidatingJWTRef = useRef(false);
 
@@ -295,7 +293,6 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
   useEffect(() => {
     authLogger.debug("[Effect: walletDisconnect] Running - connected:", connected, "isAuthenticated:", isAuthenticated);
     if (!connected) {
-      setPopupBlocked(false);
       setAuthError(null); // Clear any previous auth errors so reconnecting starts fresh
       // Clear auth state but keep JWT for reconnection validation
       if (isAuthenticated) {
@@ -320,7 +317,6 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
 
     setIsAuthenticating(true);
     setAuthError(null);
-    setPopupBlocked(false);
 
     try {
       // Get wallet address in bech32 format (v2 provides explicit bech32 method)
@@ -370,7 +366,6 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
       setJwt(authResponse.jwt);
       setUser(authResponse.user);
       setIsAuthenticated(true);
-      setPopupBlocked(false);
       authLogger.info("Auth state updated: isAuthenticated=true");
 
       // Sync access token from wallet to database (in case it wasn't detected during auth)
@@ -380,19 +375,9 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
     } catch (error) {
       authLogger.error("Authentication failed:", error);
       const rawMessage = error instanceof Error ? error.message : "Authentication failed";
-
-      // Detect popup blocked error (Web3Services wallets use popups for signing)
-      if (
-        rawMessage.includes("Failed to open window") ||
-        rawMessage.includes("popup")
-      ) {
-        // Set popupBlocked instead of authError - user can click to retry
-        setPopupBlocked(true);
-      } else {
-        // Parse the error into a user-friendly message
-        const parsed = parseAuthErrorMessage(rawMessage);
-        setAuthError(parsed?.message ?? "Authentication failed. Please try again.");
-      }
+      // Parse the error into a user-friendly message
+      const parsed = parseAuthErrorMessage(rawMessage);
+      setAuthError(parsed?.message ?? "Authentication failed. Please try again.");
       setIsAuthenticated(false);
     } finally {
       setIsAuthenticating(false);
@@ -420,12 +405,6 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
       return;
     }
 
-    // Skip if popup was blocked - user needs to click retry manually
-    // Without this check, autoAuth re-triggers and creates an infinite loop
-    if (popupBlocked) {
-      return;
-    }
-
     // Skip if we're still validating a stored JWT
     if (isValidatingJWTRef.current) {
       return;
@@ -449,7 +428,7 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, isAuthenticated, isAuthenticating, authError, popupBlocked]);
+  }, [connected, isAuthenticated, isAuthenticating, authError]);
 
   /**
    * Logout and clear auth state
@@ -605,7 +584,6 @@ export function AndamioAuthProvider({ children }: { children: React.ReactNode })
         isRestoringSession,
         authError,
         isWalletConnected: connected,
-        popupBlocked,
         authenticate,
         logout,
         refreshAuth,
@@ -628,7 +606,6 @@ const defaultContextValue: AndamioAuthContextType = {
   isRestoringSession: false,
   authError: null,
   isWalletConnected: false,
-  popupBlocked: false,
   authenticate: async () => {
     console.warn("[Auth] Provider not loaded yet");
   },

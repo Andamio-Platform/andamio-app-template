@@ -44,9 +44,9 @@ Cardano dApp starter: Next.js 15, tRPC v11, Tailwind CSS v4, Mesh SDK, shadcn/ui
 - shadcn Card uses `py-6` on card + `px-6` on children — don't add `p-6` to card (double horizontal padding)
 
 ### Wallet UI
-- Wallet state comes from `useWallet` / `useWalletList` in `~/components/providers/wallet-provider`; call sites use its `AppWallet` interface (`~/lib/app-wallet`), never a Mesh or UTXOS wallet class directly
+- Wallet state comes from `useWallet` / `useWalletList` in `~/components/providers/wallet-provider`; call sites use its `AppWallet` interface (`~/lib/app-wallet`), never a Mesh wallet class directly
 - Connect UI is `ConnectWalletButton` from `~/components/auth/connect-wallet-button`, built on those hooks with our shadcn Dialog/Button/DropdownMenu/Tooltip
-- No `isDark`/`mounted`/`useTheme`/`WEB3_SERVICES_CONFIG` boilerplate needed — component handles its own theming via semantic colors
+- No `isDark`/`mounted`/`useTheme` boilerplate needed — component handles its own theming via semantic colors
 
 ### Text Components
 ```typescript
@@ -95,7 +95,7 @@ const data = await gatewayAuth<CourseResponse[]>("/api/v2/course/owner/courses/l
 **With Access Token**: Wallet connect → detect token → POST `/auth/login` → JWT
 **Without Token**: Wallet connect → POST `/auth/login/session` → sign nonce → POST `/auth/login/validate` → JWT
 
-Wallet addresses: Convert hex to bech32 using `core.Address.fromString().toBech32()`
+Wallet addresses: `AppWallet` returns bech32 addresses; no hex conversion needed
 
 ### Security Features
 

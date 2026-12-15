@@ -28,13 +28,6 @@ export const env = createEnv({
     NEXT_PUBLIC_ANDAMIO_GATEWAY_URL: z.url(),
     NEXT_PUBLIC_CARDANO_NETWORK: z.enum(["mainnet", "preprod", "preview"]).default("preprod"),
     NEXT_PUBLIC_ACCESS_TOKEN_POLICY_ID: z.string().length(56),
-    // Blockfrost project ID for social wallet TX submission (Web3/UTXOS wallets).
-    // Not needed for CIP-30 browser wallets (Nami, Eternl, etc.).
-    // Get a free key at https://blockfrost.io/
-    NEXT_PUBLIC_BLOCKFROST_PROJECT_ID: z.string().optional(),
-    // UTXOS/Web3 SDK — client-side (wallet connect dialog)
-    NEXT_PUBLIC_WEB3_SDK_PROJECT_ID: z.string().optional(),
-    NEXT_PUBLIC_WEB3_SDK_NETWORK: z.enum(["mainnet", "testnet"]).default("testnet"),
   },
 
   /**
@@ -47,9 +40,6 @@ export const env = createEnv({
     NEXT_PUBLIC_ANDAMIO_GATEWAY_URL: process.env.NEXT_PUBLIC_ANDAMIO_GATEWAY_URL,
     NEXT_PUBLIC_CARDANO_NETWORK: process.env.NEXT_PUBLIC_CARDANO_NETWORK,
     NEXT_PUBLIC_ACCESS_TOKEN_POLICY_ID: process.env.NEXT_PUBLIC_ACCESS_TOKEN_POLICY_ID,
-    NEXT_PUBLIC_BLOCKFROST_PROJECT_ID: process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID,
-    NEXT_PUBLIC_WEB3_SDK_PROJECT_ID: process.env.NEXT_PUBLIC_WEB3_SDK_PROJECT_ID,
-    NEXT_PUBLIC_WEB3_SDK_NETWORK: process.env.NEXT_PUBLIC_WEB3_SDK_NETWORK,
     GITHUB_TOKEN: process.env.GITHUB_TOKEN,
     GITHUB_REPO: process.env.GITHUB_REPO,
   },

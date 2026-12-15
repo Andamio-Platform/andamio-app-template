@@ -7,29 +7,24 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { Wallet } from "@meshsdk/common";
-import type { Web3Wallet } from "@utxos/sdk";
-import { type AppWallet, fromBrowserWallet, fromSocialLoginWallet } from "~/lib/app-wallet";
-
-/** Wallet name reported for a social-login wallet. */
-export const SOCIAL_LOGIN_WALLET_NAME = "Mesh Web3 Services";
+import { type AppWallet, fromBrowserWallet } from "~/lib/app-wallet";
 
 /** localStorage key holding `{ walletName }` of the extension wallet to reconnect on load. */
 const PERSIST_KEY = "mesh-wallet-persist";
 
 interface WalletContextValue {
   wallet: AppWallet | null;
-  /** Extension id (e.g. "eternl") or SOCIAL_LOGIN_WALLET_NAME; null when disconnected. */
+  /** Extension id (e.g. "eternl"); null when disconnected. */
   name: string | null;
   /** Bech32 change address; empty when disconnected. */
   address: string;
   connected: boolean;
   /** Enable a browser extension wallet; `persist` reconnects it after a reload. */
   connect: (walletName: string, persist: boolean) => Promise<void>;
-  /** Use the wallet from a social login. It is not kept across reloads. */
-  connectSocialLogin: (wallet: Web3Wallet["cardano"]) => Promise<void>;
   disconnect: () => void;
 }
 
@@ -39,9 +34,6 @@ const WalletContext = createContext<WalletContextValue>({
   address: "",
   connected: false,
   connect: async () => {
-    throw new Error("WalletProvider is not mounted");
-  },
-  connectSocialLogin: async () => {
     throw new Error("WalletProvider is not mounted");
   },
   disconnect: () => undefined,
@@ -77,58 +69,55 @@ async function enableBrowserWallet(walletName: string): Promise<AppWallet> {
 }
 
 /**
- * Holds the connected wallet for the app. Extension wallets go through
- * `@meshsdk/wallet`'s BrowserWallet; social login through `@utxos/sdk`.
+ * Holds the connected wallet for the app: a CIP-30 browser extension wallet
+ * through `@meshsdk/wallet`'s BrowserWallet.
  */
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<AppWallet | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [address, setAddress] = useState("");
+  // Set once the user connects or disconnects, so a slow restore cannot override that choice.
+  const userChoseWallet = useRef(false);
 
-  const adopt = useCallback(async (next: AppWallet, nextName: string) => {
-    const nextAddress = await next.getChangeAddress();
-    setWallet(next);
-    setName(nextName);
-    setAddress(nextAddress);
-  }, []);
+  // `stillWanted` is checked after the address lookup, which can take a while.
+  const adopt = useCallback(
+    async (next: AppWallet, nextName: string, stillWanted: () => boolean = () => true) => {
+      const nextAddress = await next.getChangeAddress();
+      if (!stillWanted()) return;
+      setWallet(next);
+      setName(nextName);
+      setAddress(nextAddress);
+    },
+    [],
+  );
 
   const connect = useCallback(
     async (walletName: string, persist: boolean) => {
+      userChoseWallet.current = true;
       await adopt(await enableBrowserWallet(walletName), walletName);
       writePersistedWalletName(persist ? walletName : null);
     },
     [adopt],
   );
 
-  const connectSocialLogin = useCallback(
-    async (socialWallet: Web3Wallet["cardano"]) => {
-      await adopt(fromSocialLoginWallet(socialWallet), SOCIAL_LOGIN_WALLET_NAME);
-      writePersistedWalletName(null);
-    },
-    [adopt],
-  );
-
   const disconnect = useCallback(() => {
+    userChoseWallet.current = true;
     setWallet(null);
     setName(null);
     setAddress("");
     writePersistedWalletName(null);
   }, []);
 
-  // Reconnect a persisted extension wallet. A social-login session cannot be
-  // restored without the login popup, so a stored one is cleared.
+  // Reconnect a persisted extension wallet, unless the user has connected or
+  // disconnected while the extension was still answering.
   useEffect(() => {
     const stored = readPersistedWalletName();
     if (!stored) return;
-    if (stored === SOCIAL_LOGIN_WALLET_NAME) {
-      writePersistedWalletName(null);
-      return;
-    }
     let cancelled = false;
     void enableBrowserWallet(stored)
-      .then(async (restored) => {
-        if (!cancelled) await adopt(restored, stored);
-      })
+      .then((restored) =>
+        adopt(restored, stored, () => !cancelled && !userChoseWallet.current),
+      )
       .catch(() => {
         // Extension missing or refused: stay disconnected, keep the entry for next load
       });
@@ -144,10 +133,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       address,
       connected: wallet !== null,
       connect,
-      connectSocialLogin,
       disconnect,
     }),
-    [wallet, name, address, connect, connectSocialLogin, disconnect],
+    [wallet, name, address, connect, disconnect],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

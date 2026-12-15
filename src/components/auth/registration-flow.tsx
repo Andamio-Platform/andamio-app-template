@@ -54,7 +54,6 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
     isAuthenticating,
     isWalletConnected,
     authError,
-    popupBlocked,
     authenticate,
     logout,
   } = useAndamioAuth();
@@ -306,46 +305,7 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
     );
   }
 
-  // Step 2b: Popup blocked (Web3Services wallets need popups for signing)
-  if (isWalletConnected && popupBlocked && !isAuthenticated) {
-    return (
-      <div className="w-full max-w-md mx-auto">
-        <AndamioCard>
-          <AndamioCardHeader className="text-center pb-2">
-            <div className="flex justify-center mb-2">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-                <AccessTokenIcon className="h-7 w-7 text-primary" />
-              </div>
-            </div>
-            <AndamioCardTitle className="text-xl">Sign to Continue</AndamioCardTitle>
-            <AndamioCardDescription>
-              Next, sign a message to verify your wallet.
-            </AndamioCardDescription>
-          </AndamioCardHeader>
-
-          <AndamioCardContent className="space-y-4">
-            <AndamioText variant="small" className="text-center text-muted-foreground">
-              Tap below to open your wallet and authorize.
-            </AndamioText>
-            <AndamioButton
-              onClick={() => void authenticate()}
-              className="w-full"
-            >
-              Authorize
-            </AndamioButton>
-            {onBack && (
-              <AndamioButton variant="ghost" onClick={onBack} className="w-full" size="sm">
-                <BackIcon className="mr-2 h-4 w-4" />
-                Back
-              </AndamioButton>
-            )}
-          </AndamioCardContent>
-        </AndamioCard>
-      </div>
-    );
-  }
-
-  // Step 2c: Connected and authenticating (waiting for signature)
+  // Step 2b: Connected and authenticating (waiting for signature)
   if (isAuthenticating || !isAuthenticated) {
     return (
       <div className="w-full max-w-md mx-auto">

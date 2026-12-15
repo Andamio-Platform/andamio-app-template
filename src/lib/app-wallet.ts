@@ -1,9 +1,8 @@
 import type { Asset, DataSignature } from "@meshsdk/common";
 import type { BrowserWallet } from "@meshsdk/wallet";
-import type { Web3Wallet } from "@utxos/sdk";
 
 /**
- * The wallet API the app uses, whatever kind of wallet is connected.
+ * The wallet API the app uses.
  *
  * Addresses are always bech32 and `signTx` always returns the full signed
  * transaction, so call sites never deal with hex addresses or witness sets.
@@ -26,20 +25,6 @@ export function fromBrowserWallet(wallet: BrowserWallet): AppWallet {
     getChangeAddress: () => wallet.getChangeAddress(),
     signData: (address, payloadHex) => wallet.signData(payloadHex, address, false),
     signTx: (unsignedTx, partialSign) => wallet.signTx(unsignedTx, partialSign, true),
-    submitTx: (signedTx) => wallet.submitTx(signedTx),
-  };
-}
-
-type SocialLoginWallet = Web3Wallet["cardano"];
-
-/** The social-login wallet from `@utxos/sdk`. */
-export function fromSocialLoginWallet(wallet: SocialLoginWallet): AppWallet {
-  return {
-    getBalance: () => wallet.getBalanceMesh(),
-    getUsedAddresses: () => wallet.getUsedAddressesBech32(),
-    getChangeAddress: () => wallet.getChangeAddressBech32(),
-    signData: (address, payloadHex) => wallet.signData(address, payloadHex),
-    signTx: (unsignedTx, partialSign) => wallet.signTxReturnFullTx(unsignedTx, partialSign),
     submitTx: (signedTx) => wallet.submitTx(signedTx),
   };
 }

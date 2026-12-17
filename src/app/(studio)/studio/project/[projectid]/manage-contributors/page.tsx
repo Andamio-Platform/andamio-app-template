@@ -64,8 +64,9 @@ function ManageContributorsContent({ projectId }: { projectId: string }) {
     for (const c of commitments ?? []) {
       const entry = stats.get(c.submittedBy) ?? { committed: 0, accepted: 0, pending: 0 };
       entry.committed++;
-      if (c.commitmentStatus === "ACCEPTED") entry.accepted++;
-      if (c.commitmentStatus === "SUBMITTED") entry.pending++;
+      // REWARDED is an accepted commitment whose reward has since been paid out.
+      if (c.commitmentStatus === "ACCEPTED" || c.commitmentStatus === "REWARDED") entry.accepted++;
+      if (c.commitmentStatus === "COMMITTED") entry.pending++;
       stats.set(c.submittedBy, entry);
     }
     return stats;

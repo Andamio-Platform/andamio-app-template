@@ -259,6 +259,55 @@ export interface BadRequestResponse {
   status_code: number;
 }
 
+export interface BatchTaskStatusResult {
+  /** Why this item failed, when it did. */
+  error?: string;
+  /**
+   * The identifier the request used for this task.
+   * @example 0
+   */
+  index?: number;
+  success?: boolean;
+  /** @example "a1b2c3d4e5f6" */
+  task_hash?: string;
+}
+
+export interface BatchTaskStatusUpdate {
+  /**
+   * The task's index in the project. Use this or task_hash.
+   * @example 0
+   */
+  index?: number;
+  /**
+   * The task's on-chain hash to set. Required to reach APPROVED unless the
+   * task already holds one.
+   * @example "a1b2c3d4e5f6"
+   */
+  set_task_hash?: string;
+  /**
+   * The status to move the task to.
+   * @example "APPROVED"
+   */
+  status?: "DRAFT" | "APPROVED";
+  /**
+   * The hash the task holds now. Use this or index.
+   * @example "a1b2c3d4e5f6"
+   */
+  task_hash?: string;
+}
+
+export interface BatchUpdateTaskStatusRequest {
+  /** @example "policy_xyz789" */
+  contributor_state_id: string;
+  tasks: BatchTaskStatusUpdate[];
+}
+
+export interface BatchUpdateTaskStatusResponse {
+  results?: BatchTaskStatusResult[];
+  /** True only when every item succeeded. */
+  success?: boolean;
+}
+
 export interface ClaimCourseCredentialsTxRequest {
   /**
    * Plain text alias. Any characters allowed.
@@ -302,6 +351,13 @@ export interface ClaimV2AccessTokenTxRequest {
    * @example "JohnDoe"
    */
   alias: string;
+}
+
+export interface CodeErrorResponse {
+  /** @example "NOT_FOUND" */
+  code: string;
+  /** @example "Task not found" */
+  message: string;
 }
 
 export interface CommitAssignmentTxRequest {
@@ -405,7 +461,13 @@ export interface ContributorCommitmentItem {
   /** Hex-encoded */
   on_chain_content?: string;
   /** On-chain status */
-  on_chain_status: string;
+  on_chain_status:
+    | "pending"
+    | "committed"
+    | "accepted"
+    | "refused"
+    | "denied"
+    | "abandoned";
   project_id: string;
   /** Data source indicator */
   source: string;
@@ -543,12 +605,6 @@ export interface CreateModuleRequest {
   content?: ModuleContentInput;
 }
 
-export interface CreateProjectRequest {
-  content?: ProjectContentInput;
-  /** @example "policy_xyz789" */
-  project_id: string;
-}
-
 export interface CreateProjectTxRequest {
   /**
    * Plain text alias. Any characters allowed.
@@ -576,6 +632,13 @@ export interface CreateTaskRequest {
   expiration_time: string;
   /** @example "5000000" */
   lovelace_amount: string;
+  /**
+   * The on-chain hash the task will have once published. Optional; the task
+   * is created as DRAFT either way. A hash another task holds, or a task
+   * already on chain holds, is refused with 409.
+   * @example "a1b2c3d4e5f6"
+   */
+  task_hash?: string;
   /** @example "Build login page" */
   title: string;
   tokens?: CreateTaskToken[];
@@ -1230,8 +1293,8 @@ export interface MergedTaskListItem {
   task_hash?: string;
   /** Off-chain task index (for draft identification) */
   task_index?: number;
-  /** Off-chain task status (for db_only tasks: DRAFT, PENDING_TX, ON_CHAIN, etc.) */
-  task_status?: string;
+  /** DRAFT or APPROVED for a row not on chain; ON_CHAIN or EXPIRED, read from chain, for a task on chain. */
+  task_status?: "DRAFT" | "APPROVED" | "ON_CHAIN" | "EXPIRED";
 }
 
 export interface MergedTasksResponse {
@@ -1264,7 +1327,7 @@ export interface MintAccessTokenTxRequest {
 export interface MintModuleV2 {
   allowed_student_state_ids?: string[];
   prereq_credential_hashes?: string[];
-  slts?: string[];
+  slts: string[];
 }
 
 export interface MintSponsorData {
@@ -1431,7 +1494,6 @@ export interface PendingTxResponse {
 export interface PostProjectContributorCommitmentSubmitJSONRequestBody {
   /** Evidence is required. Andamio computes the evidence hash from it. */
   evidence: JSONMap;
-  pending_tx_hash: string;
   task_hash: string;
 }
 
@@ -1512,6 +1574,13 @@ export interface ProjectPrerequisite {
 }
 
 export interface ProjectSubmissionOnChain {
+  /** Commitment status of this submission. ABANDONED is a contributor who left the task. */
+  commitment_status?:
+    | "COMMITTED"
+    | "REFUSED"
+    | "ACCEPTED"
+    | "DENIED"
+    | "ABANDONED";
   on_chain_content?: string;
   slot?: number;
   submission_tx?: string;
@@ -1594,6 +1663,15 @@ export interface QualifiedContributorsResponse {
 
 export interface QualifiedContributorsResponseEnvelope {
   data: QualifiedContributorsResponse;
+}
+
+export interface RateLimitErrorResponse {
+  /** @example "Too many requests (minute limit)" */
+  error:
+    | "Too many requests (second limit)"
+    | "Too many requests (minute limit)"
+    | "Daily quota exceeded"
+    | "Monthly quota exceeded";
 }
 
 export interface RegisterCourseV2Request {
@@ -1862,30 +1940,52 @@ export interface TaskActionTxRequest {
   project_info?: string;
 }
 
-export interface TaskCommitment {
-  content?: TaskSubmissionInput;
-  contributor_address: string;
-  created_at?: string;
-  project_id: string;
-  /** @example "pending" */
-  task_commitment_status?: string;
-  /** Andamio's canonical-v1 hash of the stored evidence, computed by Andamio when the evidence is saved. Callers do not set it. */
-  task_evidence_hash?: string;
-  task_hash: string;
-  updated_at?: string;
-}
-
 export interface TaskCommitmentContent {
   /** Manager who assessed */
   assessed_by?: string;
-  /** DRAFT, COMMITTED, ACCEPTED, REFUSED, DENIED, REWARDED, ABANDONED, PENDING_TX_*. */
-  commitment_status?: string;
+  /**
+   * Commitment status. DRAFT is evidence saved but not submitted. REWARDED is
+   * accepted and followed by a later submission or a credential claim by the
+   * same contributor. ABANDONED is a contributor who left the task.
+   */
+  commitment_status?:
+    | "DRAFT"
+    | "COMMITTED"
+    | "ACCEPTED"
+    | "REFUSED"
+    | "DENIED"
+    | "REWARDED"
+    | "ABANDONED";
   /** Tiptap JSON document */
   evidence?: any;
   /** Andamio's canonical-v1 hash of the stored evidence, computed by Andamio when the evidence is saved. Callers do not set it. */
   task_evidence_hash?: string;
-  /** accept, refuse, deny (lowercase) */
-  task_outcome?: string;
+  task_outcome?: "accept" | "refuse" | "deny";
+}
+
+export interface TaskCommitmentRecord {
+  /**
+   * Commitment status. DRAFT is evidence saved but not submitted on chain.
+   * Absent when the chain status could not be read.
+   * @example "DRAFT"
+   */
+  commitment_status?:
+    | "DRAFT"
+    | "COMMITTED"
+    | "ACCEPTED"
+    | "REFUSED"
+    | "DENIED"
+    | "REWARDED"
+    | "ABANDONED";
+  /** @example "contributor1" */
+  contributor_alias?: string;
+  evidence?: Record<string, any>;
+  /** Andamio's canonical-v1 hash of the stored evidence, computed by Andamio when the evidence is saved. Callers do not set it. */
+  task_evidence_hash?: string;
+  /** @example "a1b2c3" */
+  task_hash?: string;
+  /** The manager's decision, once assessed. Absent when the chain status could not be read. */
+  task_outcome?: "accept" | "refuse" | "deny";
 }
 
 export interface TaskContent {
@@ -1920,11 +2020,6 @@ export interface TaskData {
    * @example "Complete the assigned module and submit proof."
    */
   project_content?: string;
-}
-
-export interface TaskSubmissionInput {
-  evidence_url?: string;
-  notes?: string;
 }
 
 export interface TasksAssessV2TxRequest {

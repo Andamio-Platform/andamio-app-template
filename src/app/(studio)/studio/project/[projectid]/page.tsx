@@ -32,7 +32,7 @@ import {
   AndamioScrollArea,
 } from "~/components/andamio";
 // Note: BlockIcon hidden for v2 release (used by Blacklist tab)
-import { TaskIcon, AssignmentIcon, ContributorIcon, TreasuryIcon, ChartIcon, SettingsIcon, AlertIcon, OnChainIcon, CourseIcon, ManagerIcon, OwnerIcon, PendingIcon, CompletedIcon, CloseIcon, NeutralIcon, NextIcon, PreviewIcon } from "~/components/icons";
+import { TaskIcon, AssignmentIcon, ContributorIcon, TreasuryIcon, ChartIcon, SettingsIcon, AlertIcon, OnChainIcon, CourseIcon, ManagerIcon, OwnerIcon, PendingIcon, CompletedIcon, CloseIcon, NextIcon, PreviewIcon } from "~/components/icons";
 import { CopyId } from "~/components/andamio/copy-id";
 import { ConnectWalletGate } from "~/components/auth/connect-wallet-gate";
 // Note: BlacklistManage hidden for v2 release - will enable after user research
@@ -83,17 +83,10 @@ export default function ProjectDashboardPage() {
   const { data: allCommitments = [], isLoading: isCommitmentsLoading } = useManagerCommitments(projectId);
   const updateProject = useUpdateProject();
 
-  // Commitment categorization (mirrors course studio pattern)
+  // Commitment categorization. Statuses are read from the chain: COMMITTED is
+  // work on chain awaiting review.
   const pendingCommitments = useMemo(
-    () => allCommitments.filter((c) => c.commitmentStatus === "SUBMITTED"),
-    [allCommitments]
-  );
-  const inProgressCommitments = useMemo(
-    () => allCommitments.filter((c) =>
-      c.commitmentStatus === "AWAITING_SUBMISSION" ||
-      c.commitmentStatus === "PENDING_TX_COMMIT" ||
-      c.commitmentStatus === "PENDING_TX_ASSESS"
-    ),
+    () => allCommitments.filter((c) => c.commitmentStatus === "COMMITTED"),
     [allCommitments]
   );
   const resolvedCommitments = useMemo(
@@ -516,36 +509,6 @@ export default function ProjectDashboardPage() {
                 All caught up! When contributors submit task evidence, pending reviews will appear here.
               </AndamioText>
             </div>
-          )}
-
-          {/* In Progress Commitments */}
-          {inProgressCommitments.length > 0 && (
-            <StudioFormSection title={`In Progress (${inProgressCommitments.length})`}>
-              <div className="space-y-3">
-                {inProgressCommitments.map((commitment, i) => (
-                  <div key={`${commitment.taskHash}-${commitment.submittedBy}-progress-${i}`} className="rounded-xl border p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
-                          <NeutralIcon className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                        <div className="min-w-0">
-                          <span className="font-mono text-sm font-medium">{commitment.submittedBy}</span>
-                          <AndamioText variant="small" className="truncate">
-                            Task {commitment.taskHash.slice(0, 8)}...
-                          </AndamioText>
-                        </div>
-                      </div>
-                      <AndamioBadge variant="outline" className="text-[10px]">
-                        {commitment.commitmentStatus === "AWAITING_SUBMISSION" ? "Awaiting Submission" :
-                          commitment.commitmentStatus === "PENDING_TX_COMMIT" ? "Pending TX" :
-                            commitment.commitmentStatus === "PENDING_TX_ASSESS" ? "Pending Assessment" : "In Progress"}
-                      </AndamioBadge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </StudioFormSection>
           )}
 
           {/* Resolved Commitments */}

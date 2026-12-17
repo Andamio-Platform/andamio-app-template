@@ -30,7 +30,6 @@ import { GATEWAY_API_BASE } from "~/lib/api-utils";
 import { withTimeout } from "~/lib/promise-utils";
 import type {
   ContributorCommitmentResponse,
-  ContributorCommitmentItem,
   StudentAssignmentCommitmentResponse,
   StudentAssignmentCommitmentItem,
   AssignmentCommitmentContent,
@@ -49,9 +48,10 @@ export type FallbackResolution =
 
 type AuthenticatedFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-// Project-side commitment_status values (see TaskCommitmentContent JSDoc in
-// generated/gateway.ts: "DRAFT, COMMITTED, ACCEPTED, REFUSED, DENIED,
-// REWARDED, ABANDONED, PENDING_TX_*").
+// Project commitment statuses that mean a submission is on chain:
+// commitment_status (DRAFT, COMMITTED, ACCEPTED, REFUSED, DENIED, REWARDED,
+// ABANDONED) or the uppercased on_chain_status (pending, committed, accepted,
+// refused, denied, abandoned). DRAFT and PENDING mean nothing is on chain yet.
 const PROJECT_SUCCESS_STATUSES = new Set([
   "COMMITTED",
   "ACCEPTED",
@@ -60,7 +60,6 @@ const PROJECT_SUCCESS_STATUSES = new Set([
   "REWARDED",
   "ABANDONED",
 ]);
-const PROJECT_PENDING_PREFIX = "PENDING_TX_";
 
 // =============================================================================
 // Project contributor fallback
@@ -73,8 +72,10 @@ interface ProjectContext {
 
 /**
  * Fetch the project-contributor commitment for this (projectId, taskHash) and
- * resolve the TX state. Match on `submission_tx` OR `content.pending_tx_hash`
- * to link the commitment record to the specific TX whose polling timed out.
+ * resolve the TX state. The commitment is read from the chain, so it links to
+ * the TX whose polling timed out only through `submission_tx`. Until that TX
+ * is on chain the record does not reference it, and the result stays
+ * unresolved.
  */
 export async function recoverProjectContributor(
   ctx: ProjectContext,
@@ -122,31 +123,13 @@ export async function recoverProjectContributor(
   if (!item) return { kind: "unresolved" };
 
   // Linkage check: only trust a commitment record that references THIS txHash.
-  // content.pending_tx_hash is not on the generated type but is present at runtime
-  // (see use-project-contributor.ts:254-259).
-  const content:
-    | (ContributorCommitmentItem["content"] & { pending_tx_hash?: string })
-    | undefined = item.content;
-  const matches =
-    item.submission_tx === txHash || content?.pending_tx_hash === txHash;
-  if (!matches) return { kind: "unresolved" };
+  if (item.submission_tx !== txHash) return { kind: "unresolved" };
 
-  // Resolve from commitment_status (preferred) or on_chain_status (for chain_only rows).
-  const rawStatus = content?.commitment_status ?? item.on_chain_status;
+  // Resolve from commitment_status (preferred) or on_chain_status.
+  const rawStatus = item.content?.commitment_status ?? item.on_chain_status;
   if (!rawStatus) return { kind: "unresolved" };
-  const normalized = rawStatus.toUpperCase();
 
-  if (normalized === "DRAFT") {
-    return {
-      kind: "resolved",
-      state: "failed",
-      last_error: "Your submission did not land on chain. Please try again.",
-    };
-  }
-  if (normalized.startsWith(PROJECT_PENDING_PREFIX)) {
-    return { kind: "unresolved" };
-  }
-  if (PROJECT_SUCCESS_STATUSES.has(normalized)) {
+  if (PROJECT_SUCCESS_STATUSES.has(rawStatus.toUpperCase())) {
     return { kind: "resolved", state: "updated" };
   }
   return { kind: "unresolved" };

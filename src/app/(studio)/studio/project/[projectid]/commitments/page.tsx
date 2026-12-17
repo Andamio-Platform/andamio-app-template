@@ -82,8 +82,8 @@ const getStatusVariant = (
   status: string | undefined | null
 ): "default" | "secondary" | "destructive" | "outline" => {
   if (!status) return "outline";
-  if (status === "SUBMITTED") return "secondary";
-  if (status === "ACCEPTED") return "default";
+  if (status === "COMMITTED") return "secondary";
+  if (status === "ACCEPTED" || status === "REWARDED") return "default";
   if (status === "REFUSED" || status === "DENIED") return "destructive";
   return "outline";
 };
@@ -91,19 +91,18 @@ const getStatusVariant = (
 
 const getManagerStatusHint = (status: string | undefined | null): string | null => {
   switch (status) {
-    case "AWAITING_SUBMISSION":
-      return "Contributor committed to this task. Waiting for evidence submission.";
-    case "SUBMITTED":
+    case "COMMITTED":
       return "Evidence submitted. Ready for your review.";
-    case "PENDING_TX_COMMIT":
-    case "PENDING_TX_ASSESS":
-      return "A transaction is in progress.";
     case "ACCEPTED":
       return "You accepted this work. Reward is available to the contributor.";
     case "REFUSED":
       return "You refused this work. The contributor can resubmit with updated evidence.";
     case "DENIED":
       return "Permanently rejected. The contributor's deposit has been returned.";
+    case "REWARDED":
+      return "You accepted this work. The contributor has received the reward.";
+    case "ABANDONED":
+      return "The contributor left this task.";
     default:
       return null;
   }
@@ -275,7 +274,7 @@ export default function ProjectCommitmentsPage() {
     (current: ManagerCommitment | null) => {
       const pending = commitments.filter(
         (c) =>
-          c.commitmentStatus === "SUBMITTED" &&
+          c.commitmentStatus === "COMMITTED" &&
           !(c.taskHash === current?.taskHash && c.submittedBy === current?.submittedBy)
       );
       return pending[0] ?? null;
@@ -310,7 +309,7 @@ export default function ProjectCommitmentsPage() {
   }
 
   const pendingCount = commitments.filter(
-    (c) => c.commitmentStatus === "SUBMITTED"
+    (c) => c.commitmentStatus === "COMMITTED"
   ).length;
 
   return (
@@ -634,7 +633,7 @@ export default function ProjectCommitmentsPage() {
                       Try Again
                     </AndamioButton>
                   </div>
-                ) : selectedCommitment.commitmentStatus === "SUBMITTED" ? (
+                ) : selectedCommitment.commitmentStatus === "COMMITTED" ? (
                   // Decision buttons
                   <div className="sticky bottom-0 bg-background border-t pt-4 pb-2 -mx-6 px-6 space-y-3">
                     {/* Irreversibility warning */}

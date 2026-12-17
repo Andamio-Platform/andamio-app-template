@@ -38,6 +38,7 @@ import { TaskIcon, TransactionIcon, AlertIcon, SuccessIcon, ContributorIcon, Loa
 import { toast } from "sonner";
 import { TRANSACTION_UI } from "~/config/transaction-ui";
 import type { JSONContent } from "@tiptap/core";
+import type { TaskStatusValue } from "~/hooks/api/project/use-project";
 
 export interface TaskCommitProps {
   /**
@@ -99,7 +100,7 @@ export interface TaskCommitProps {
    * Task status from API - used for defensive validation.
    * If provided and not "ON_CHAIN", the component will not allow commits.
    */
-  taskStatus?: "DRAFT" | "PENDING_TX" | "ON_CHAIN";
+  taskStatus?: TaskStatusValue;
 
   /**
    * Callback fired when commitment is successful

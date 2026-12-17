@@ -213,7 +213,7 @@ describe("computeTreasuryReport", () => {
     const commitments = [
       commitment({ commitmentStatus: "COMMITTED" }),
       commitment({ commitmentStatus: "COMMITTED", submittedBy: "bob" }),
-      commitment({ commitmentStatus: "AWAITING_SUBMISSION" }),
+      commitment({ commitmentStatus: "DRAFT" }),
     ];
     const result = computeTreasuryReport(detail, commitments);
     assert.equal(result?.summary.tasksPending, 2);

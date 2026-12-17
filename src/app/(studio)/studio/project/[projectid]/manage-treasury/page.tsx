@@ -86,8 +86,14 @@ function hexToText(hex: string): string {
  * Manage Treasury Page
  *
  * Allows managers to publish draft tasks on-chain via the TasksManage transaction.
- * Tasks must be in DRAFT status to be published.
+ * Tasks in DRAFT can be published, and so can tasks left APPROVED by a publish
+ * that did not reach the chain (batch-status accepts APPROVED again with the
+ * same hash).
  */
+/** A task a manager can publish: a draft, or one left APPROVED by a publish that did not reach the chain. */
+const isPublishable = (taskStatus: string | undefined): boolean =>
+  taskStatus === "DRAFT" || taskStatus === "APPROVED";
+
 export default function ManageTreasuryPage() {
   const params = useParams();
   const projectId = params.projectid as string;
@@ -147,7 +153,7 @@ export default function ManageTreasuryPage() {
   };
 
   const handleSelectAll = () => {
-    const draftTasks = tasks.filter((t) => t.taskStatus === "DRAFT");
+    const draftTasks = tasks.filter((t) => isPublishable(t.taskStatus));
     if (selectedTaskIndices.size === draftTasks.length) {
       // Deselect all
       setSelectedTaskIndices(new Set());
@@ -211,9 +217,9 @@ export default function ManageTreasuryPage() {
     onChainTasks.map((t) => t.taskHash).filter(Boolean)
   );
 
-  // Filter draft tasks, excluding any that are already on-chain
+  // Tasks that can be published, excluding any that are already on-chain
   const draftTasks = tasks.filter(
-    (t) => t.taskStatus === "DRAFT" && (!t.taskHash || !onChainTaskHashes.has(t.taskHash))
+    (t) => isPublishable(t.taskStatus) && (!t.taskHash || !onChainTaskHashes.has(t.taskHash))
   );
   const liveTasks = tasks.filter((t) => t.taskStatus === "ON_CHAIN");
 
@@ -404,6 +410,11 @@ export default function ManageTreasuryPage() {
                             <AndamioTableCell>
                               <div>
                                 <AndamioText as="div" className="font-medium">{task.title || "Untitled Task"}</AndamioText>
+                                {task.taskStatus === "APPROVED" && (
+                                  <AndamioText variant="small" className="text-muted-foreground">
+                                    An earlier publish did not reach the chain
+                                  </AndamioText>
+                                )}
                                 {!isValid && (
                                   <AndamioText variant="small" className="text-muted-foreground">
                                     Title required (max 140 chars) for on-chain content

@@ -132,9 +132,6 @@ export interface ContributorCommitment {
   assessedBy?: string;
   taskOutcome?: string;
 
-  // Transaction tracking
-  pendingTxHash?: string;
-
   // Metadata
   status: ProjectStatus;
 }
@@ -144,34 +141,27 @@ export interface ContributorCommitment {
 // =============================================================================
 
 /**
- * Normalize project commitment status to uppercase display values.
+ * Normalize a project commitment status to the uppercase value components use.
  *
- * The gateway may send lowercase (OpenAPI: "committed, submitted, approved")
- * or uppercase (DB: "DRAFT, COMMITTED, ACCEPTED"). Components expect uppercase.
- * This normalizer handles both and maps legacy values.
+ * Accepts either field the API returns:
+ * - `content.commitment_status` (uppercase): DRAFT, COMMITTED, ACCEPTED,
+ *   REFUSED, DENIED, REWARDED, ABANDONED.
+ * - `on_chain_status` (lowercase): pending, committed, accepted, refused,
+ *   denied, abandoned. `pending` means nothing is submitted on chain yet, which
+ *   is DRAFT.
  *
- * Valid statuses: DRAFT, COMMITTED, ACCEPTED, REFUSED, DENIED, REWARDED, ABANDONED,
- *   PENDING_TX_COMMIT, PENDING_TX_ASSESS, PENDING_TX_CLAIM, PENDING_TX_LEAVE
- * Legacy aliases: APPROVED → ACCEPTED, REJECTED → REFUSED,
- *   SUBMITTED → COMMITTED (#469), PENDING_TX_SUBMIT → PENDING_TX_COMMIT (#460)
+ * COMMITTED is work submitted on chain and awaiting the manager's review.
+ * ABANDONED is a contributor who left the task. Both fields are read from the
+ * chain by the API, so there are no "pending transaction" statuses.
  */
-const PROJECT_STATUS_MAP: Record<string, string> = {
-  ACCEPTED: "ACCEPTED",
-  REFUSED: "REFUSED",
-  REWARDED: "REWARDED",
-  DENIED: "DENIED",
-  // Legacy aliases
-  APPROVED: "ACCEPTED",
-  REJECTED: "REFUSED",
-  // API normalization (#469): SUBMITTED renamed to COMMITTED in v2.1.3
-  SUBMITTED: "COMMITTED",
-  PENDING_TX_SUBMIT: "PENDING_TX_COMMIT",
+const ON_CHAIN_STATUS_MAP: Record<string, string> = {
+  PENDING: "DRAFT",
 };
 
 export function normalizeProjectCommitmentStatus(raw: string | undefined): string {
   if (!raw) return "UNKNOWN";
   const upper = raw.toUpperCase();
-  return PROJECT_STATUS_MAP[upper] ?? upper;
+  return ON_CHAIN_STATUS_MAP[upper] ?? upper;
 }
 
 // =============================================================================
@@ -215,13 +205,10 @@ function transformContributorProject(
 /**
  * Transform ContributorCommitmentItem → ContributorCommitment
  */
-function transformContributorCommitment(
+export function transformContributorCommitment(
   api: ContributorCommitmentItem
 ): ContributorCommitment {
-  // Content may include pending_tx_hash not in the generated type
-  const content:
-    | (ContributorCommitmentItem["content"] & { pending_tx_hash?: string })
-    | undefined = api.content;
+  const content = api.content;
 
   return {
     // Identifiers
@@ -233,22 +220,15 @@ function transformContributorCommitment(
     onChainContent: api.on_chain_content,
     onChainStatus: api.on_chain_status,
 
-    // Off-chain content (normalized to uppercase)
-    // Chain-only items have no DB content — derive status from on_chain_status.
-    // Unlike the manager hook (which hardcodes "COMMITTED" since its list only
-    // contains pending assessments), the contributor view shows all states.
-    commitmentStatus: content?.commitment_status
-      ? normalizeProjectCommitmentStatus(content.commitment_status)
-      : api.source === "chain_only"
-        ? normalizeProjectCommitmentStatus(api.on_chain_status)
-        : "UNKNOWN",
+    // Status (normalized to uppercase). The API derives commitment_status from
+    // the chain; on_chain_status is the fallback when it is absent.
+    commitmentStatus: normalizeProjectCommitmentStatus(
+      content?.commitment_status ?? api.on_chain_status,
+    ),
     taskEvidenceHash: content?.task_evidence_hash,
     evidence: content?.evidence,
     assessedBy: content?.assessed_by,
     taskOutcome: content?.task_outcome,
-
-    // Transaction tracking
-    pendingTxHash: content?.pending_tx_hash,
 
     // Metadata
     status: getProjectStatusFromSource(api.source),
@@ -531,8 +511,6 @@ export function useCreateCommitment() {
 export interface SubmitTaskEvidenceInput {
   taskHash: string;
   evidence: JSONContent;
-  evidenceHash: string;
-  pendingTxHash: string;
 }
 
 /**
@@ -551,8 +529,6 @@ export interface SubmitTaskEvidenceInput {
  * submitEvidence.mutate({
  *   taskHash: "abc123...",
  *   evidence: tiptapContent,
- *   evidenceHash: computedHash,
- *   pendingTxHash: txResult.txHash,
  * });
  * ```
  */
@@ -570,8 +546,6 @@ export function useSubmitTaskEvidence() {
           body: JSON.stringify({
             task_hash: input.taskHash,
             evidence: input.evidence,
-            evidence_hash: input.evidenceHash,
-            pending_tx_hash: input.pendingTxHash,
           }),
         },
       );

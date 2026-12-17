@@ -141,10 +141,10 @@ export default function TaskDetailPage() {
   const { data: allMyCommitments = [] } = useContributorCommitments(projectId);
 
   // isFirstCommit: true only if user has NEVER successfully committed to any task.
-  // Filter out PENDING_TX_COMMIT — those haven't confirmed on-chain, so the user
-  // isn't registered as a contributor yet and needs the "join+commit" TX path.
+  // Filter out DRAFT — saved evidence that isn't on chain, so the user isn't
+  // registered as a contributor yet and needs the "join+commit" TX path.
   const isFirstCommit = allMyCommitments.filter(
-    (c) => c.commitmentStatus !== "PENDING_TX_COMMIT"
+    (c) => c.commitmentStatus !== "DRAFT"
   ).length === 0;
 
   // Previous ACCEPTED task hash — used to pass previous_task_hash in TX metadata
@@ -256,9 +256,10 @@ export default function TaskDetailPage() {
     isPreAssigned && isAuthenticated && !isAssignedToCurrentUser;
 
   // Task publication status — prevent commits to unpublished tasks
+  // APPROVED: linked to its on-chain hash but not on chain yet (publish pending)
   const isTaskDraft = task.taskStatus === "DRAFT";
-  const isTaskPendingTx = task.taskStatus === "PENDING_TX";
-  const isTaskUnpublished = isTaskDraft || isTaskPendingTx;
+  const isTaskApproved = task.taskStatus === "APPROVED";
+  const isTaskUnpublished = isTaskDraft || isTaskApproved;
 
   // Card description for the commitment status section
   let commitmentCardDescription: string;
@@ -506,39 +507,19 @@ export default function TaskDetailPage() {
                 </>
               )}
             </div>
-          ) : commitmentStatus === "PENDING_TX_COMMIT" ? (
-            /* ── PENDING_TX_COMMIT — Read-only evidence + TX info ─── */
+          ) : commitmentStatus === "DRAFT" ? (
+            /* ── DRAFT — Evidence saved, nothing on chain yet ─── */
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <AndamioText as="span" variant="small" className="font-medium">Status</AndamioText>
                 <AndamioBadge variant="outline">
-                  Awaiting Confirmation
+                  Not on chain yet
                 </AndamioBadge>
               </div>
 
-              {activeCommitment?.pendingTxHash && (
-                <>
-                  <AndamioSeparator />
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <OnChainIcon className="h-4 w-4 text-muted-foreground shrink-0" />
-                      <AndamioText variant="small" className="font-medium truncate">Pending Transaction</AndamioText>
-                    </div>
-                    <a
-                      href={getTransactionExplorerUrl(activeCommitment.pendingTxHash)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-mono text-xs text-primary hover:underline truncate shrink-0"
-                    >
-                      {activeCommitment.pendingTxHash.slice(0, 12)}...
-                    </a>
-                  </div>
-                </>
-              )}
-
               <AndamioSeparator />
               <div>
-                <AndamioText variant="small" className="font-medium mb-2">Submitted Evidence</AndamioText>
+                <AndamioText variant="small" className="font-medium mb-2">Saved Evidence</AndamioText>
                 <div className="min-h-[100px] border rounded-lg bg-muted/20 p-4">
                   {activeCommitment?.evidence ? (
                     <ContentViewer content={activeCommitment.evidence} />
@@ -551,7 +532,9 @@ export default function TaskDetailPage() {
               </div>
 
               <AndamioText variant="small" className="text-muted-foreground">
-                Waiting for blockchain confirmation. This usually takes a few minutes.
+                Your evidence is saved but not submitted on chain yet. If you just
+                signed the transaction, this updates once it confirms, which usually
+                takes a few minutes.
               </AndamioText>
 
               <AndamioButton
@@ -843,7 +826,7 @@ export default function TaskDetailPage() {
                 <AndamioText variant="muted">
                   This task hasn&apos;t been published on-chain yet. Ask the project manager to publish tasks before committing.
                 </AndamioText>
-                {isTaskPendingTx && (
+                {isTaskApproved && (
                   <AndamioBadge variant="outline">
                     <PendingIcon className="h-3 w-3 mr-1" />
                     Publishing in progress

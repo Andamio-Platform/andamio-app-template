@@ -32,12 +32,13 @@ The template ships a 4-step contributor flow built on Cardano transactions. This
 
 Each transaction moves the task through states:
 
-| Transaction | tx_type | From State | To State | Who |
-|-------------|---------|------------|----------|-----|
-| Commit | `project_join` | open | committed | Contributor |
-| Submit | `task_submit` | committed | submitted | Contributor |
-| Assess (approve) | `task_assess` | submitted | approved | Manager |
-| Assess (reject) | `task_assess` | submitted | rejected | Manager |
+| Transaction | tx_type | From `commitment_status` | To `commitment_status` | Who |
+|-------------|---------|--------------------------|------------------------|-----|
+| Commit | `project_join` | none, or `DRAFT` (evidence saved, not on chain) | `COMMITTED` (awaiting review) | Contributor |
+| Submit evidence | `task_submit` | `COMMITTED` | `COMMITTED` (new evidence) | Contributor |
+| Assess | `task_assess` | `COMMITTED` | `ACCEPTED`, `REFUSED` or `DENIED` | Manager |
+
+The API reads these statuses from the chain, so there are no pending-transaction statuses: a transaction that expires leaves the status as it was. `ABANDONED` is a contributor who left the task, and `REWARDED` a claimed reward.
 
 ### 2. Walk Through the Code
 

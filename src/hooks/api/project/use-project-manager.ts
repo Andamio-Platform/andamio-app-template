@@ -70,6 +70,7 @@ import {
   type ProjectPrerequisite,
 } from "./use-project";
 import { GATEWAY_API_BASE } from "~/lib/api-utils";
+import { batchStatusFailureOf } from "~/lib/task-publish-prepare";
 import { normalizeProjectCommitmentStatus } from "./use-project-contributor";
 
 // =============================================================================
@@ -240,12 +241,10 @@ function transformManagerCommitment(api: ManagerCommitmentItem): ManagerCommitme
     submissionTx: api.submission_tx,
     onChainContent: api.on_chain_content,
 
-    // Off-chain content (chain_only items in pending list are always COMMITTED)
-    commitmentStatus: api.content?.commitment_status
-      ? normalizeProjectCommitmentStatus(api.content.commitment_status)
-      : api.source === "chain_only"
-        ? "COMMITTED"
-        : "UNKNOWN",
+    // Status, derived from the chain by the API. The list holds assessed
+    // commitments too, so a missing status stays UNKNOWN rather than being
+    // assumed to await review.
+    commitmentStatus: normalizeProjectCommitmentStatus(api.content?.commitment_status),
     taskEvidenceHash: api.content?.task_evidence_hash,
     evidence: api.content?.evidence,
     assessedBy: api.content?.assessed_by,
@@ -733,40 +732,77 @@ export function useInvalidateManagerProjects() {
 }
 
 /**
+ * One task in a batch status update.
+ *
+ * Identify the task by `index` or by the hash it holds now (`task_hash`).
+ * `status` is DRAFT or APPROVED: reaching APPROVED requires `set_task_hash`
+ * unless the task already holds a hash, and moving back to DRAFT keeps the
+ * hash. Setting the hash is how a task record is linked to its task on chain.
+ */
+interface TaskBatchStatusItem {
+  index?: number;
+  task_hash?: string;
+  set_task_hash?: string;
+  status: "DRAFT" | "APPROVED";
+}
+
+/**
  * Input for batch task status update
  */
 export interface TaskBatchStatusInput {
   projectId: string;
   contributorStateId: string;
-  tasks: Array<{
-    index: number;
-    set_task_hash?: string;
-    status: "PENDING_TX" | "ON_CHAIN";
-  }>;
+  tasks: TaskBatchStatusItem[];
+}
+
+/**
+ * Build the request body for POST /project/manager/tasks/batch-status.
+ */
+export function buildTaskBatchStatusBody(input: TaskBatchStatusInput) {
+  return {
+    contributor_state_id: input.contributorStateId,
+    tasks: input.tasks.map((t) => ({
+      ...(t.index !== undefined ? { index: t.index } : {}),
+      ...(t.task_hash ? { task_hash: t.task_hash } : {}),
+      ...(t.set_task_hash ? { set_task_hash: t.set_task_hash } : {}),
+      status: t.status,
+    })),
+  };
 }
 
 /**
  * Batch update task status
  *
- * Used to mark tasks as PENDING_TX before on-chain submission.
- * This allows the UI to show proper loading states while transactions are pending.
+ * Used before publishing tasks on chain: each task is moved to APPROVED with
+ * the hash it will have on chain (`set_task_hash`), which links the task
+ * record to the published task. A publish that does not go through moves
+ * them back to DRAFT through the same route (the hash stays). Whether a task
+ * is on chain is read from the chain, not set here.
+ *
+ * Throws if the request fails, or a `TaskBatchStatusFailure` (carrying the
+ * tasks that were updated) if any task in the batch fails.
  *
  * @example
  * ```tsx
- * function TreasuryManager({ projectId, tasks }: Props) {
+ * function PublishTasks({ projectId, contributorStateId, tasks }: Props) {
  *   const batchStatus = useTaskBatchStatus();
  *
- *   const handleSubmitToChain = async () => {
- *     // Mark tasks as pending before submitting transaction
+ *   const handlePublish = async () => {
+ *     // Link each task to its computed on-chain hash before the transaction
  *     await batchStatus.mutateAsync({
- *       contributorStateId: projectId,
- *       tasks: tasks.map((t, i) => ({ index: i, status: "PENDING_TX" })),
+ *       projectId,
+ *       contributorStateId,
+ *       tasks: tasks.map((t) => ({
+ *         index: t.index,
+ *         set_task_hash: t.computedHash,
+ *         status: "APPROVED",
+ *       })),
  *     });
  *
  *     // Submit transaction...
  *   };
  *
- *   return <Button onClick={handleSubmitToChain} disabled={batchStatus.isPending}>Submit</Button>;
+ *   return <Button onClick={handlePublish} disabled={batchStatus.isPending}>Publish</Button>;
  * }
  * ```
  */
@@ -782,14 +818,7 @@ export function useTaskBatchStatus() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contributor_state_id: input.contributorStateId,
-            tasks: input.tasks.map((t) => ({
-              index: t.index,
-              ...(t.set_task_hash ? { set_task_hash: t.set_task_hash } : {}),
-              status: t.status,
-            })),
-          }),
+          body: JSON.stringify(buildTaskBatchStatusBody(input)),
         }
       );
 
@@ -798,7 +827,12 @@ export function useTaskBatchStatus() {
         throw new Error(`Failed to update task status: ${response.statusText} - ${errorText}`);
       }
 
-      return response.json();
+      const result: unknown = await response.json();
+      // HTTP 200 can still carry per-task failures; the other tasks were written.
+      const failure = batchStatusFailureOf(result);
+      if (failure) throw failure;
+
+      return result;
     },
     onSuccess: (_, variables) => {
       // Invalidate manager tasks for this project

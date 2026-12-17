@@ -87,11 +87,13 @@ export interface TaskToken {
 
 /**
  * Task status values from the API
- * - "DRAFT": Task exists in DB but not on-chain
- * - "PENDING_TX": Task transaction submitted, awaiting confirmation
+ * - "DRAFT": Task exists off-chain only and can still be edited
+ * - "APPROVED": Task is linked to its on-chain hash and ready to publish, but
+ *   not on chain yet
  * - "ON_CHAIN": Task has been published on-chain
+ * - "EXPIRED": Task is on chain and past its expiration time
  */
-export type TaskStatusValue = "DRAFT" | "PENDING_TX" | "ON_CHAIN";
+export type TaskStatusValue = "DRAFT" | "APPROVED" | "ON_CHAIN" | "EXPIRED";
 
 /**
  * Task - flattened task type for components
@@ -342,7 +344,6 @@ export interface TaskCommitment {
 
   // Status
   commitmentStatus: string;
-  pendingTxHash?: string;
 
   // Evidence
   taskEvidenceHash?: string;

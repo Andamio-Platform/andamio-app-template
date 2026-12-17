@@ -189,7 +189,6 @@ export {
 // Project owner (role-based)
 export {
   useOwnerProjects,
-  useCreateProject,
   useUpdateProject,
   useRegisterProject,
   useInvalidateOwnerProjects,

@@ -166,7 +166,6 @@ export type { UnsignedTxResponseInitProject } from "./gateway";
 
 // Project requests
 export type {
-  CreateProjectRequest,
   UpdateProjectRequest,
   CreateTaskRequest,
   UpdateTaskRequest,

@@ -22,7 +22,8 @@ import { useTransaction } from "~/hooks/tx/use-transaction";
 import { useTxStream } from "~/hooks/tx/use-tx-stream";
 import { TransactionButton } from "./transaction-button";
 import { TransactionStatus } from "./transaction-status";
-import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { isUserDeclinedTxError, parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { platformFeeDeduction } from "~/lib/platform-fee";
 import {
   AndamioCard,
   AndamioCardContent,
@@ -60,9 +61,13 @@ export interface ProjectCredentialClaimProps {
   /**
    * Pending reward amount in lovelace. When provided, the component
    * shows "Leave Project & Claim Rewards" messaging instead of the
-   * default "Claim Project Credentials" messaging.
+   * default "Claim Project Credentials" messaging. `null` when there is a
+   * reward and its amount is not known: the messaging stays, without the amount.
    */
-  pendingRewardLovelace?: string;
+  pendingRewardLovelace?: string | null;
+
+  /** The project's commission rate, for the platform fee. */
+  commissionRate?: number;
 
   /**
    * Callback fired when claim is successful
@@ -92,9 +97,14 @@ export function ProjectCredentialClaim({
   taskHash,
   projectTitle,
   pendingRewardLovelace,
+  commissionRate,
   onSuccess,
 }: ProjectCredentialClaimProps) {
-  const hasRewards = !!pendingRewardLovelace && pendingRewardLovelace !== "0";
+  const hasRewards =
+    pendingRewardLovelace !== undefined && pendingRewardLovelace !== "0";
+  const rewardText = pendingRewardLovelace
+    ? formatLovelace(pendingRewardLovelace)
+    : null;
   const { user, isAuthenticated } = useAndamioAuth();
   const { state, result, error, execute, reset } = useTransaction();
 
@@ -109,7 +119,7 @@ export function ProjectCredentialClaim({
 
           toast.success(hasRewards ? "Rewards Claimed!" : "Credentials Claimed!", {
             description: hasRewards
-              ? `You've left the project and claimed ${formatLovelace(pendingRewardLovelace)} + your credential`
+              ? `You've left the project and claimed ${rewardText ?? "your reward"} + your credential`
               : projectTitle
                 ? `You've earned your credentials from ${projectTitle}`
                 : "Your project credentials have been minted",
@@ -148,6 +158,8 @@ export function ProjectCredentialClaim({
       },
       onError: (txError) => {
         console.error("[ProjectCredentialClaim] Error:", txError);
+        // `useTransaction` already showed the neutral declined notice.
+        if (isUserDeclinedTxError(txError.message)) return;
         toast.error("Claim Failed", {
           description: txError.message || "Failed to claim credentials",
         });
@@ -168,18 +180,18 @@ export function ProjectCredentialClaim({
           icon={CredentialIcon}
           title={projectTitle ?? "Project Credentials"}
           description={hasRewards
-            ? `Leave project and claim ${formatLovelace(pendingRewardLovelace)}`
+            ? `Leave project and claim ${rewardText ?? "your reward"}`
             : undefined}
           iconColor="text-primary"
         />
       </AndamioCardHeader>
       <AndamioCardContent>
         {/* Pending Rewards — only when leaving with rewards */}
-        {hasRewards && (
+        {hasRewards && rewardText && (
           <div className="flex items-center gap-2 rounded-sm border border-primary/30 bg-primary/5 px-4 py-3">
             <TreasuryIcon className="h-4 w-4 shrink-0 text-primary" />
             <span className="text-sm font-medium">Pending Rewards:</span>
-            <span className="text-sm font-bold text-primary">{formatLovelace(pendingRewardLovelace)}</span>
+            <span className="text-sm font-bold text-primary">{rewardText}</span>
           </div>
         )}
 
@@ -190,9 +202,6 @@ export function ProjectCredentialClaim({
             result={result}
             error={parseTxErrorMessage(error?.message)}
             onRetry={() => reset()}
-            messages={{
-              success: "Transaction submitted! Waiting for confirmation...",
-            }}
           />
         )}
 
@@ -227,7 +236,7 @@ export function ProjectCredentialClaim({
                 </span>
                 <AndamioText variant="small">
                   {hasRewards
-                    ? `${formatLovelace(pendingRewardLovelace)} sent to your wallet`
+                    ? `${rewardText ?? "Your reward was"} sent to your wallet`
                     : "Your credential has been recorded on-chain"}
                 </AndamioText>
               </div>
@@ -238,7 +247,7 @@ export function ProjectCredentialClaim({
         {/* Commission Notice */}
         {hasRewards && !txConfirmed && (
           <AndamioText variant="small" className="text-xs text-muted-foreground">
-            A small commission is deducted from task rewards to support the Andamio platform.
+            Your reward is paid minus {platformFeeDeduction(commissionRate)}.
           </AndamioText>
         )}
 

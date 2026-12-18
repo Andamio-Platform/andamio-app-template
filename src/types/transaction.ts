@@ -14,7 +14,7 @@ export type TransactionState =
   | "signing"     // Waiting for user to sign with wallet
   | "submitting"  // Submitting signed tx to blockchain
   | "confirming"  // Waiting for blockchain confirmation
-  | "success"     // Transaction confirmed on-chain
+  | "success"     // Transaction sent; a tracked one still waits for confirmation
   | "error";      // Transaction failed
 
 /**
@@ -27,6 +27,10 @@ export interface TransactionResult {
   blockchainExplorerUrl?: string;
   /** Full response from the transaction API (includes courseId, etc.) */
   apiResponse?: Record<string, unknown>;
+  /** Registered with the gateway, which updates the database on confirmation */
+  requiresDBUpdate?: boolean;
+  /** Registered with the gateway for on-chain confirmation tracking */
+  requiresOnChainConfirmation?: boolean;
 }
 
 /**

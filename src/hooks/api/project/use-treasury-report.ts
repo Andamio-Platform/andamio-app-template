@@ -40,6 +40,8 @@ export interface TreasuryReportResult {
  */
 interface PendingCommitmentLike {
   commitmentStatus?: string;
+  taskHash?: string;
+  task?: { lovelaceAmount?: number };
 }
 
 /** Check if a slot falls within a date range */
@@ -54,9 +56,9 @@ function isSlotInRange(slot: number | undefined, range: DateRange): boolean {
  * Pure computation of the treasury report from project detail and the
  * pending-commitments list. Exported for unit testing.
  *
- * `allCommitments` is only used for the COMMITTED pending count — the manager
- * commitments API returns pending submissions only, so rewards and submitter
- * aliases for accepted tasks must come from `projectDetail` (tasks + submissions).
+ * `allCommitments` gives the COMMITTED pending count, and the reward of a task
+ * the project's task list no longer has. Submitter aliases come from
+ * `projectDetail` (submissions).
  */
 export function computeTreasuryReport(
   projectDetail: ProjectDetail | null | undefined,
@@ -88,6 +90,14 @@ export function computeTreasuryReport(
     const lovelace = Number(t.lovelaceAmount);
     if (Number.isFinite(lovelace) && lovelace >= 0) {
       taskRewardMap.set(t.taskHash, lovelace);
+    }
+  }
+  // The task list drops a task once its work is accepted. The manager's
+  // commitment still carries the reward, so accepted work is not counted as 0.
+  for (const c of allCommitments) {
+    const reward = c.task?.lovelaceAmount;
+    if (c.taskHash && reward && reward > 0 && !taskRewardMap.get(c.taskHash)) {
+      taskRewardMap.set(c.taskHash, reward);
     }
   }
 
@@ -142,7 +152,11 @@ export function computeTreasuryReport(
     ? allAcceptedAssessments.filter((a) => isSlotInRange(a.slot, dateRange))
     : allAcceptedAssessments;
 
-  const monthly = computeMonthlyTreasuryActivity(deposits, payouts);
+  const monthly = computeMonthlyTreasuryActivity(
+    deposits,
+    payouts,
+    projectDetail.commissionRate,
+  );
 
   // Build acceptedCommitments before the summary so contributorCount reflects
   // the same filtered window as the other summary fields.
@@ -171,6 +185,7 @@ export function computeTreasuryReport(
     payouts,
     contributorAliases,
     pendingCount,
+    projectDetail.commissionRate,
   );
 
   const taskActivityLog = computeTaskActivityLog(

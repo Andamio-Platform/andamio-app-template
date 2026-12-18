@@ -6,7 +6,9 @@ import {
   computeMonthlyTreasuryActivity,
   computeTaskActivityByContributor,
   computeTaskActivityByMonth,
+  computeTreasurySummary,
   escapeCsvCell,
+  generateTreasuryReportCsv,
   UNATTRIBUTED_GROUP_KEY,
   type TaskActivityEntry,
 } from "./treasury-report-utils";
@@ -336,5 +338,64 @@ describe("cross-util R5 invariant: grouped contributor totals match breakdown", 
       assert.equal(matched.totalEarned, row.totalEarned);
     }
     assert.equal(byAlias.size, breakdown.length);
+  });
+});
+
+describe("platform fee in the summary and the CSV", () => {
+  const payouts = [
+    { taskHash: "small", lovelace: 2_000_000 },
+    { taskHash: "large", lovelace: 100_000_000 },
+  ];
+
+  it("charges the project's rate per reward, with a 1 ADA minimum", () => {
+    const summary = computeTreasurySummary(0, [], payouts, [], 0, 0.05);
+    // 2 ADA at 5% is below the minimum (1 ADA); 100 ADA at 5% is 5 ADA.
+    assert.equal(summary.platformFee, 6_000_000);
+  });
+
+  it("labels the fee with the project's rate", () => {
+    const summary = computeTreasurySummary(0, [], payouts, [], 0, 0.05);
+    const csv = generateTreasuryReportCsv("Proj", "pid", "preprod", summary, []);
+    assert.match(
+      csv,
+      /"Platform Fee \(5% of each reward, at least 1 ADA\)",6\.00 ADA/,
+    );
+  });
+
+  it("leaves the fee blank, never 0, when the rate is unknown", () => {
+    const summary = computeTreasurySummary(0, [], payouts, []);
+    assert.equal(summary.platformFee, null);
+    const csv = generateTreasuryReportCsv("Proj", "pid", "preprod", summary, []);
+    assert.match(csv, /\nPlatform Fee,\n/);
+  });
+
+  it("leaves rewards blank when tasks were accepted and none could be read", () => {
+    const summary = computeTreasurySummary(
+      0,
+      [],
+      [{ taskHash: "gone", lovelace: 0 }],
+      [],
+      0,
+      0.05,
+    );
+    const csv = generateTreasuryReportCsv(
+      "Proj",
+      "pid",
+      "preprod",
+      summary,
+      [
+        {
+          month: "2026-04",
+          label: "Apr 2026",
+          tasksCompleted: 1,
+          deposits: 0,
+          rewardsPaid: 0,
+          platformFee: 0,
+          netFlow: 0,
+        },
+      ],
+    );
+    assert.match(csv, /\nRewards Distributed,\n/);
+    assert.match(csv, /\nApr 2026,1,0\.00,,0\.00,0\.00/);
   });
 });

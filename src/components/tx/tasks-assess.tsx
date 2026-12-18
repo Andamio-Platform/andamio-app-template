@@ -225,9 +225,6 @@ export function TasksAssess({
               setAssessmentResult(null);
               reset();
             }}
-            messages={{
-              success: "Transaction submitted! Waiting for confirmation...",
-            }}
           />
         )}
 

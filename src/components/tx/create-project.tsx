@@ -420,9 +420,6 @@ export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCo
                 result={result}
                 error={parseTxErrorMessage(error?.message)}
                 onRetry={() => reset()}
-                messages={{
-                  success: "Transaction submitted! Waiting for confirmation...",
-                }}
               />
             )}
 

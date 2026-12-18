@@ -313,9 +313,6 @@ export function TeachersUpdate({
             result={result}
             error={parseTxErrorMessage(error?.message)}
             onRetry={() => reset()}
-            messages={{
-              success: "Transaction submitted! Waiting for confirmation...",
-            }}
           />
         )}
 

@@ -34,6 +34,7 @@ import { useProject, useProjectTasks } from "~/hooks/api/project/use-project";
 import { ProjectCredentialClaim } from "~/components/tx";
 import { ContentViewer } from "~/components/editor";
 import { formatLovelace } from "~/lib/cardano-utils";
+import { findTaskReward, formatTaskReward, sumTaskRewards } from "~/lib/task-reward";
 import { formatCommitmentStatus } from "~/lib/format-status";
 import { getTransactionExplorerUrl } from "~/lib/constants";
 import { useStudentCompletionsForPrereqs } from "~/hooks/api/course/use-student-completions-for-prereqs";
@@ -230,29 +231,21 @@ function MyContributionsContent() {
   // Earned rewards: count rewards that have actually been CLAIMED.
   // REWARDED commitments are definitively claimed (gateway sets this on TX confirmation).
   // ACCEPTED commitments may or may not be claimed yet — use heuristics for those.
-  const sumLovelace = (cs: ContributorCommitment[]) =>
-    cs.reduce((sum, c) => {
-      const matchedTask = liveTasks.find(t => safeString(t.taskHash) === c.taskHash);
-      return sum + (matchedTask ? parseInt(matchedTask.lovelaceAmount ?? "0", 10) || 0 : 0);
-    }, 0);
+  // The task list drops a task once its work is accepted, so a reward can be
+  // unknown here. Then the total is unknown (`null`), never a smaller number or 0.
+  const sumRewards = (cs: ContributorCommitment[]) =>
+    sumTaskRewards(tasks, cs.map((c) => c.taskHash));
 
-  const earnedRewards = (() => {
-    const rewardedTotal = sumLovelace(rewardedCommitments);
-    const acceptedTotal = sumLovelace(acceptedCommitments);
-
+  const earnedRewards: string | null = (() => {
     // All accepted rewards are claimed if the user has a new pending task
-    // (committing to a new task auto-claims the previous accepted reward)
-    if (pendingCommitments.length > 0) return rewardedTotal + acceptedTotal;
-
-    // Otherwise, the latest accepted task's reward is still unclaimed — subtract it
-    if (acceptedCommitments.length > 0) {
-      const latestAccepted = acceptedCommitments.at(-1);
-      const latestTask = liveTasks.find(t => safeString(t.taskHash) === latestAccepted?.taskHash);
-      const unclaimedReward = latestTask ? parseInt(latestTask.lovelaceAmount ?? "0", 10) || 0 : 0;
-      return rewardedTotal + acceptedTotal - unclaimedReward;
-    }
-
-    return rewardedTotal;
+    // (committing to a new task auto-claims the previous accepted reward).
+    // Otherwise, the latest accepted task's reward is still unclaimed.
+    const claimedAccepted =
+      pendingCommitments.length > 0 ? acceptedCommitments : acceptedCommitments.slice(0, -1);
+    const rewardedTotal = sumRewards(rewardedCommitments);
+    const acceptedTotal = sumRewards(claimedAccepted);
+    if (rewardedTotal === null || acceptedTotal === null) return null;
+    return String(Number(rewardedTotal) + Number(acceptedTotal));
   })();
 
   // Available tasks: match the project page logic — exclude tasks that have been
@@ -323,9 +316,9 @@ function MyContributionsContent() {
         <AndamioDashboardStat
           icon={CredentialIcon}
           label="Claimed Rewards"
-          value={formatLovelace(earnedRewards.toString())}
-          valueColor={earnedRewards > 0 ? "success" : undefined}
-          iconColor={earnedRewards > 0 ? "success" : undefined}
+          value={earnedRewards === null ? "—" : formatLovelace(earnedRewards)}
+          valueColor={Number(earnedRewards) > 0 ? "success" : undefined}
+          iconColor={Number(earnedRewards) > 0 ? "success" : undefined}
         />
       </div>
 
@@ -365,7 +358,9 @@ function MyContributionsContent() {
 
         // Match to DB task for title/reward
         const matchedDbTask = tasks.find(t => safeString(t.taskHash) === taskId);
-        const taskLovelace = matchedDbTask ? parseInt(matchedDbTask.lovelaceAmount ?? "0") : 0;
+        // `null` when the task list no longer has the task (accepted work leaves it).
+        const reward = findTaskReward(tasks, taskId);
+        const rewardText = reward === null ? null : formatLovelace(reward);
 
         const cardStyle = getCommitmentCardStyle(status);
         const cardTitle = getCommitmentCardTitle(status);
@@ -391,7 +386,7 @@ function MyContributionsContent() {
                   <div className="flex items-center gap-2 mb-2">
                     <TaskIcon className="h-4 w-4 text-primary" />
                     <AndamioText className="font-medium">{matchedDbTask.title}</AndamioText>
-                    <AndamioBadge variant="outline">{formatLovelace(matchedDbTask.lovelaceAmount ?? "0")}</AndamioBadge>
+                    <AndamioBadge variant="outline">{formatTaskReward(matchedDbTask)}</AndamioBadge>
                   </div>
                   {safeString(matchedDbTask.description) && (
                     <AndamioText variant="small" className="text-muted-foreground">
@@ -419,10 +414,12 @@ function MyContributionsContent() {
                     </a>
                   </div>
                 )}
-                <div className="flex justify-between gap-2 min-w-0">
-                  <span className="text-muted-foreground shrink-0">Reward:</span>
-                  <span className="truncate">{formatLovelace(taskLovelace.toString())}</span>
-                </div>
+                {rewardText && (
+                  <div className="flex justify-between gap-2 min-w-0">
+                    <span className="text-muted-foreground shrink-0">Reward:</span>
+                    <span className="truncate">{rewardText}</span>
+                  </div>
+                )}
               </div>
 
               {/* Evidence Section — Read-only */}
@@ -462,7 +459,7 @@ function MyContributionsContent() {
                                 <AndamioText className="font-medium">Continue Contributing</AndamioText>
                               </div>
                               <AndamioText variant="small">
-                                Browse {availableTaskCount} available {availableTaskCount === 1 ? "task" : "tasks"} and commit to a new one. Your {formatLovelace(taskLovelace.toString())} reward will be claimed automatically.
+                                Browse {availableTaskCount} available {availableTaskCount === 1 ? "task" : "tasks"} and commit to a new one. Your {rewardText && `${rewardText} `}reward will be claimed automatically.
                               </AndamioText>
                             </div>
                           </Link>
@@ -473,7 +470,7 @@ function MyContributionsContent() {
                               <AndamioText className="font-medium text-muted-foreground">No Tasks Available</AndamioText>
                             </div>
                             <AndamioText variant="small">
-                              There are no open tasks in this project right now. Claim your credential and {formatLovelace(taskLovelace.toString())} reward below.
+                              There are no open tasks in this project right now. Claim your credential and {rewardText && `${rewardText} `}reward below.
                             </AndamioText>
                           </div>
                         )}
@@ -489,7 +486,7 @@ function MyContributionsContent() {
                             <AndamioText className="font-medium">Leave & Claim</AndamioText>
                           </div>
                           <AndamioText variant="small">
-                            Leave the project, claim {formatLovelace(taskLovelace.toString())} in rewards, and mint your credential NFT.
+                            Leave the project, claim {rewardText ? `${rewardText} in rewards` : "your reward"}, and mint your credential NFT.
                           </AndamioText>
                         </button>
                       </div>
@@ -503,7 +500,8 @@ function MyContributionsContent() {
                           contributorStateId={projectDetail?.contributorStateId ?? "0".repeat(56)}
                           taskHash={activeCommitment.taskHash}
                           projectTitle={projectDetail?.title || undefined}
-                          pendingRewardLovelace={taskLovelace.toString()}
+                          pendingRewardLovelace={reward}
+                          commissionRate={projectDetail?.commissionRate}
                           onSuccess={async () => {
                             await Promise.all([
                               queryClient.invalidateQueries({ queryKey: projectContributorKeys.all }),

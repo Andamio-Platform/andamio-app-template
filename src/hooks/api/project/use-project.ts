@@ -322,6 +322,9 @@ export interface ProjectDetail extends Project {
   /** Native assets currently in the treasury UTxO */
   treasuryAssets?: TaskToken[];
 
+  /** Commission rate on task rewards (0.05 = 5%). Absent when chain-only. */
+  commissionRate?: number;
+
   /**
    * Legacy states array for backward compatibility
    * @deprecated Use contributorStateId directly
@@ -608,6 +611,7 @@ export function transformProjectDetail(api: MergedProjectDetail): ProjectDetail 
     projectId: api.project_id ?? "",
     status: getProjectStatusFromSource(api.source),
     title,
+    commissionRate: api.content?.commission_rate,
     description,
     imageUrl,
     videoUrl,

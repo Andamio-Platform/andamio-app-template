@@ -222,7 +222,6 @@ export function UpdateTxStatusSection({
           result={txResult}
           error={txError}
           onRetry={onRetry}
-          messages={{ success: "Transaction submitted! Waiting for confirmation..." }}
         />
       )}
 

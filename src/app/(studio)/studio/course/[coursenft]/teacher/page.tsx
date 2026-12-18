@@ -47,6 +47,7 @@ import { useTransaction } from "~/hooks/tx/use-transaction";
 import { useTxStream } from "~/hooks/tx/use-tx-stream";
 import { TransactionButton } from "~/components/tx/transaction-button";
 import { toast } from "sonner";
+import { isUserDeclinedTxError } from "~/lib/tx-error-messages";
 
 /** Maximum number of assessments allowed in a single batch transaction */
 const BATCH_LIMIT = 5;
@@ -264,6 +265,14 @@ export default function TeacherDashboardPage() {
           resolve();
         },
         onError: (err) => {
+          // Declined: `useTransaction` showed the neutral notice. Keep the
+          // decisions and go back to the submit button.
+          if (isUserDeclinedTxError(err.message)) {
+            setBatchTxResult(null);
+            setBatchState("idle");
+            resolve();
+            return;
+          }
           setBatchTxResult({
             status: "error",
             error: err.message,

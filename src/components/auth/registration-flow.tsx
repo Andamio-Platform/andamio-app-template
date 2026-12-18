@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import { ConnectWalletButton } from "~/components/auth/connect-wallet-button";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { useTransaction } from "~/hooks/tx/use-transaction";
@@ -22,7 +22,6 @@ import {
   LoadingIcon,
   ShieldIcon,
 } from "~/components/icons";
-import { getWalletAddressBech32 } from "~/lib/wallet-address";
 
 // Alias must contain only alphanumeric characters and underscores
 const ALIAS_PATTERN = /^[a-zA-Z0-9_]+$/;
@@ -55,7 +54,6 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
     isAuthenticating,
     isWalletConnected,
     authError,
-    popupBlocked,
     authenticate,
     logout,
   } = useAndamioAuth();
@@ -70,11 +68,11 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
 
     void (async () => {
       try {
-        // MeshSDK v2: getUsedAddressesBech32() can throw InvalidStringError
-        // on some wallets, so use getWalletAddressBech32() as primary method
+        // getUsedAddresses() can throw on wallets whose CIP-30 response does
+        // not parse; fall back to the change address
         let bech32Address: string | undefined;
         try {
-          const addresses = await wallet.getUsedAddressesBech32();
+          const addresses = await wallet.getUsedAddresses();
           bech32Address = addresses[0];
         } catch {
           // Fallback: some wallet CIP-30 implementations return non-hex
@@ -82,7 +80,7 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
         }
 
         if (!bech32Address) {
-          bech32Address = await getWalletAddressBech32(wallet);
+          bech32Address = await wallet.getChangeAddress();
         }
 
         if (!bech32Address) {
@@ -307,46 +305,7 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
     );
   }
 
-  // Step 2b: Popup blocked (Web3Services wallets need popups for signing)
-  if (isWalletConnected && popupBlocked && !isAuthenticated) {
-    return (
-      <div className="w-full max-w-md mx-auto">
-        <AndamioCard>
-          <AndamioCardHeader className="text-center pb-2">
-            <div className="flex justify-center mb-2">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-                <AccessTokenIcon className="h-7 w-7 text-primary" />
-              </div>
-            </div>
-            <AndamioCardTitle className="text-xl">Sign to Continue</AndamioCardTitle>
-            <AndamioCardDescription>
-              Next, sign a message to verify your wallet.
-            </AndamioCardDescription>
-          </AndamioCardHeader>
-
-          <AndamioCardContent className="space-y-4">
-            <AndamioText variant="small" className="text-center text-muted-foreground">
-              Tap below to open your wallet and authorize.
-            </AndamioText>
-            <AndamioButton
-              onClick={() => void authenticate()}
-              className="w-full"
-            >
-              Authorize
-            </AndamioButton>
-            {onBack && (
-              <AndamioButton variant="ghost" onClick={onBack} className="w-full" size="sm">
-                <BackIcon className="mr-2 h-4 w-4" />
-                Back
-              </AndamioButton>
-            )}
-          </AndamioCardContent>
-        </AndamioCard>
-      </div>
-    );
-  }
-
-  // Step 2c: Connected and authenticating (waiting for signature)
+  // Step 2b: Connected and authenticating (waiting for signature)
   if (isAuthenticating || !isAuthenticated) {
     return (
       <div className="w-full max-w-md mx-auto">

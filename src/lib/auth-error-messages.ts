@@ -4,7 +4,7 @@
  * Translates authentication error codes and wallet SDK errors into
  * user-friendly messages. Handles errors from:
  * - Session management (JWT expiry, invalid sessions)
- * - Wallet interactions (signing declined, popup blocked)
+ * - Wallet interactions (signing declined)
  * - Registration (alias taken, wallet already registered)
  */
 
@@ -31,10 +31,6 @@ const AUTH_ERROR_MAP: Record<string, ErrorMapEntry> = {
   // Wallet errors
   USER_DECLINED: {
     message: "You declined to sign. Click to try again when ready.",
-    retryable: true,
-  },
-  POPUP_BLOCKED: {
-    message: "Wallet popup was blocked. Please allow popups and try again.",
     retryable: true,
   },
   WALLET_DISCONNECTED: {
@@ -92,8 +88,6 @@ const AUTH_ERROR_MAP: Record<string, ErrorMapEntry> = {
 const WALLET_ERROR_PATTERNS: Array<{ pattern: RegExp; code: string }> = [
   // User declined signing
   { pattern: /user declined|user rejected|declined to sign|user cancel/i, code: "USER_DECLINED" },
-  // Popup blocked
-  { pattern: /popup.*blocked|blocked.*popup/i, code: "POPUP_BLOCKED" },
   // Wallet disconnected
   { pattern: /no account|wallet.*disconnected|not connected/i, code: "WALLET_DISCONNECTED" },
   // Timeout

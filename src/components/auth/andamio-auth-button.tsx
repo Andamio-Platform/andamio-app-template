@@ -27,7 +27,6 @@ export function AndamioAuthButton() {
     isAuthenticating,
     authError,
     isWalletConnected,
-    popupBlocked,
     authenticate,
     logout,
   } = useAndamioAuth();
@@ -69,10 +68,10 @@ export function AndamioAuthButton() {
   }
 
   // Wallet connected but not authenticated
-  // Possible states: authenticating, error, popup blocked, or idle (waiting for user action)
+  // Possible states: authenticating, error, or idle (waiting for user action)
   if (isWalletConnected) {
     // Determine the current state
-    const isIdle = !isAuthenticating && !authError && !popupBlocked;
+    const isIdle = !isAuthenticating && !authError;
 
     let title = "Authenticating...";
     let description = "Please sign the message in your wallet";
@@ -80,10 +79,6 @@ export function AndamioAuthButton() {
     if (authError) {
       title = "Authentication Failed";
       description = "Please try again or reconnect your wallet";
-    } else if (popupBlocked) {
-      // Popup was blocked - show friendly message to retry
-      title = "Sign to Continue";
-      description = "Click below to sign with your wallet";
     } else if (isIdle) {
       title = "Sign to Continue";
       description = "Sign a message with your wallet to authenticate";

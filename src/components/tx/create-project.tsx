@@ -21,7 +21,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { useTransaction } from "~/hooks/tx/use-transaction";
 import { useTxStream } from "~/hooks/tx/use-tx-stream";
@@ -45,7 +45,6 @@ import {
 import { AlertIcon, LoadingIcon, SuccessIcon } from "~/components/icons";
 import { toast } from "sonner";
 import { TRANSACTION_UI } from "~/config/transaction-ui";
-import { getWalletAddressBech32 } from "~/lib/wallet-address";
 
 // =============================================================================
 // ChecklistStep — vertical stepper item with numbered circle / checkmark
@@ -180,11 +179,10 @@ export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCo
       }
 
       try {
-        // MeshSDK v2: use Bech32 variants (raw methods return hex now)
-        const changeAddress = await getWalletAddressBech32(wallet);
+        const changeAddress = await wallet.getChangeAddress();
         let usedAddresses: string[];
         try {
-          usedAddresses = await wallet.getUsedAddressesBech32();
+          usedAddresses = await wallet.getUsedAddresses();
         } catch {
           usedAddresses = [changeAddress];
         }

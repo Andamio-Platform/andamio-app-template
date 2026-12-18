@@ -7,16 +7,15 @@ import { type ReactNode, useState, useEffect, type ComponentType } from "react";
  *
  * This component wraps the AndamioAuthProvider to make it compatible
  * with Next.js App Router. It dynamically imports the provider client-side
- * to avoid SSR compatibility issues with @meshsdk/react imports.
+ * so the auth and wallet code stays out of the server render.
  *
- * Must be used inside MeshProvider.
+ * Must be used inside WalletProvider.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [Provider, setProvider] = useState<ComponentType<{ children: ReactNode }> | null>(null);
 
   useEffect(() => {
-    // Dynamically import AndamioAuthProvider only on client-side to avoid
-    // SSR issues with @meshsdk/react -> cardano-peer-connect chain
+    // Dynamically import AndamioAuthProvider only on client-side
     void import("~/contexts/andamio-auth-context").then((mod) => {
       setProvider(() => mod.AndamioAuthProvider);
     });

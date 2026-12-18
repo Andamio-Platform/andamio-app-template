@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useWallet } from "@meshsdk/react";
+import { useWallet } from "~/components/providers/wallet-provider";
 import { useTheme } from "next-themes";
 import { useAndamioAuth } from "~/contexts/andamio-auth-context";
 import { AndamioButton } from "~/components/andamio/andamio-button";
@@ -30,8 +30,6 @@ export function AuthStatusBar() {
     isAuthenticated,
     user,
     authError,
-    popupBlocked,
-    authenticate,
   } = useAndamioAuth();
 
   const [mounted, setMounted] = useState(false);
@@ -78,36 +76,27 @@ export function AuthStatusBar() {
           >
             {isAuthenticated ? (
               <VerifiedIcon className="h-3.5 w-3.5 text-success-foreground flex-shrink-0" />
-            ) : authError || popupBlocked ? (
+            ) : authError ? (
               <SecurityAlertIcon className="h-3.5 w-3.5 text-destructive flex-shrink-0" />
             ) : (
               <ShieldIcon className="h-3.5 w-3.5 text-primary-foreground/50 flex-shrink-0" />
             )}
-            {popupBlocked && !isAuthenticated ? (
-              <button
-                onClick={() => void authenticate()}
-                className="text-xs whitespace-nowrap text-destructive underline underline-offset-2 hover:text-destructive/80"
-              >
-                Sign In
-              </button>
-            ) : (
-              <span
-                className={cn(
-                  "text-xs whitespace-nowrap",
-                  isAuthenticated
-                    ? "text-success-foreground"
-                    : authError
-                    ? "text-destructive"
-                    : "text-primary-foreground/50"
-                )}
-              >
-                {isAuthenticated
-                  ? "Auth"
+            <span
+              className={cn(
+                "text-xs whitespace-nowrap",
+                isAuthenticated
+                  ? "text-success-foreground"
                   : authError
-                  ? "Error"
-                  : "Unauth"}
-              </span>
-            )}
+                  ? "text-destructive"
+                  : "text-primary-foreground/50"
+              )}
+            >
+              {isAuthenticated
+                ? "Auth"
+                : authError
+                ? "Error"
+                : "Unauth"}
+            </span>
           </div>
 
           {/* User Alias - Only show when authenticated, hidden on very small screens */}

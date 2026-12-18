@@ -1,6 +1,6 @@
 "use client";
 
-import { OnChainIcon, LoadingIcon, SecurityAlertIcon, SignatureIcon } from "~/components/icons";
+import { OnChainIcon, LoadingIcon, SecurityAlertIcon } from "~/components/icons";
 import { AndamioText } from "~/components/andamio/andamio-text";
 import { AndamioButton } from "~/components/andamio/andamio-button";
 import { ConnectWalletPrompt } from "~/components/auth/connect-wallet-prompt";
@@ -20,31 +20,14 @@ interface ConnectWalletGateProps {
  * wallet connection. Renders a centered icon, title, description,
  * and the CardanoWallet button.
  *
- * Also handles post-connect states: signing prompt (UTXOS/SDK wallets),
- * auth errors, and authenticating spinner.
+ * Also handles post-connect states: auth errors and authenticating spinner.
  */
 export function ConnectWalletGate({
   title = "Connect your wallet",
   description = "Sign in to continue",
 }: ConnectWalletGateProps) {
-  const { isWalletConnected, isAuthenticating, authError, popupBlocked, authenticate } =
+  const { isWalletConnected, isAuthenticating, authError, authenticate } =
     useAndamioAuth();
-
-  // Wallet connected but signing window didn't open — prompt user to authorize
-  if (isWalletConnected && popupBlocked) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-        <SignatureIcon className="h-12 w-12 text-muted-foreground/50 mb-4" />
-        <AndamioText className="text-lg font-medium">Sign to Continue</AndamioText>
-        <AndamioText variant="small" className="mt-1 mb-6 max-w-sm">
-          Next, sign a message with your wallet to verify ownership.
-        </AndamioText>
-        <AndamioButton onClick={() => void authenticate()}>
-          Authorize
-        </AndamioButton>
-      </div>
-    );
-  }
 
   // Wallet connected but auth error — show retry
   if (isWalletConnected && authError) {

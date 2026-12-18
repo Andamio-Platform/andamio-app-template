@@ -24,6 +24,7 @@ import {
   AndamioCardContent,
 } from "~/components/andamio";
 import { toast } from "sonner";
+import { isUserDeclinedTxError } from "~/lib/tx-error-messages";
 import { CreateProject } from "~/components/tx";
 import {
   CourseIcon,
@@ -422,6 +423,8 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
       },
       onError: (txError) => {
         console.error("[CreateCourse] Error:", txError);
+        // `useTransaction` already showed the neutral declined notice.
+        if (isUserDeclinedTxError(txError.message)) return;
         toast.error("Course Creation Failed", {
           description: txError.message || "Failed to create course NFT",
         });

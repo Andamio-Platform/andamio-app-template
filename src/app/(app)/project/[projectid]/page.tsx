@@ -45,6 +45,7 @@ import { useContributorCommitments } from "~/hooks/api/project/use-project-contr
 import { useStudentCompletionsForPrereqs } from "~/hooks/api/course/use-student-completions-for-prereqs";
 import { checkProjectEligibility } from "~/lib/project-eligibility";
 import { formatLovelace } from "~/lib/cardano-utils";
+import { formatTaskReward } from "~/lib/task-reward";
 import { NextIcon, PendingIcon } from "~/components/icons";
 
 /**
@@ -431,7 +432,7 @@ export default function ProjectDetailPage() {
                       </AndamioTableCell>
                       <AndamioTableCell className="text-right">
                         <AndamioBadge variant="outline">
-                          {formatLovelace(task.lovelaceAmount ?? "0")}
+                          {formatTaskReward(task)}
                           {group.count > 1 && ` each`}
                         </AndamioBadge>
                       </AndamioTableCell>
@@ -488,7 +489,7 @@ export default function ProjectDetailPage() {
                       </AndamioTableCell>
                       <AndamioTableCell className="text-right">
                         <AndamioBadge variant="outline" className="opacity-70">
-                          {formatLovelace(task.lovelaceAmount ?? "0")}
+                          {formatTaskReward(task)}
                         </AndamioBadge>
                       </AndamioTableCell>
                     </AndamioTableRow>

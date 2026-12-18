@@ -4,9 +4,7 @@
  */
 
 import { slotToDate } from "~/lib/cardano-utils";
-
-/** Platform commission rate applied to distributed rewards */
-export const PLATFORM_COMMISSION_RATE = 0.01; // 1%
+import { computePlatformFee, describePlatformFee } from "~/lib/platform-fee";
 
 /**
  * Reusable formatter for month labels (e.g., "Jan 2024").
@@ -24,7 +22,10 @@ export interface TreasuryReportSummary {
   treasuryBalance: number; // current spendable (lovelace)
   totalDeposited: number; // all-time deposits (lovelace)
   rewardsDistributed: number; // sum of accepted task rewards (lovelace)
-  platformFee: number; // PLATFORM_COMMISSION_RATE * rewardsDistributed (lovelace)
+  /** Fee on each distributed reward (lovelace). `null`: rate unknown. */
+  platformFee: number | null;
+  /** The project's commission rate, when the API returned one. */
+  commissionRate?: number;
   contributorCount: number; // deduplicated
   tasksCompleted: number; // unique taskHashes with accepted status
   tasksPending: number; // commitments with COMMITTED status
@@ -42,8 +43,12 @@ export interface MonthlyTreasuryEntry {
   tasksCompleted: number;
   deposits: number; // lovelace
   rewardsPaid: number; // lovelace
-  platformFee: number; // lovelace
-  netFlow: number; // deposits - rewardsPaid
+  platformFee: number | null; // lovelace; null: rate unknown
+  /**
+   * deposits - rewardsPaid. The platform fee is taken from each reward, not
+   * from the treasury, so it is not subtracted again here.
+   */
+  netFlow: number;
 }
 
 export interface TaskActivityEntry {
@@ -108,6 +113,7 @@ export function computeTreasurySummary(
   payouts: PayoutEvent[],
   contributorAliases: string[],
   tasksPending = 0,
+  commissionRate?: number,
 ): TreasuryReportSummary {
   const totalDeposited = deposits.reduce((sum, d) => sum + d.lovelace, 0);
   const rewardsDistributed = payouts.reduce((sum, p) => sum + p.lovelace, 0);
@@ -118,7 +124,11 @@ export function computeTreasurySummary(
     treasuryBalance,
     totalDeposited,
     rewardsDistributed,
-    platformFee: Math.round(rewardsDistributed * PLATFORM_COMMISSION_RATE),
+    platformFee: computePlatformFee(
+      payouts.map((p) => p.lovelace),
+      commissionRate,
+    ),
+    commissionRate,
     contributorCount: uniqueContributors,
     tasksCompleted: uniqueTasks,
     tasksPending,
@@ -128,10 +138,16 @@ export function computeTreasurySummary(
 export function computeMonthlyTreasuryActivity(
   deposits: DepositEvent[],
   payouts: PayoutEvent[],
+  commissionRate?: number,
 ): MonthlyTreasuryEntry[] {
   const buckets = new Map<
     string,
-    { deposits: number; rewardsPaid: number; taskHashes: Set<string> }
+    {
+      deposits: number;
+      rewardsPaid: number;
+      rewards: number[];
+      taskHashes: Set<string>;
+    }
   >();
 
   function getOrCreateBucket(slot: number | undefined) {
@@ -143,7 +159,12 @@ export function computeMonthlyTreasuryActivity(
     const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { deposits: 0, rewardsPaid: 0, taskHashes: new Set<string>() };
+      bucket = {
+        deposits: 0,
+        rewardsPaid: 0,
+        rewards: [],
+        taskHashes: new Set<string>(),
+      };
       buckets.set(key, bucket);
     }
     return bucket;
@@ -157,6 +178,7 @@ export function computeMonthlyTreasuryActivity(
     const bucket = getOrCreateBucket(p.slot);
     if (bucket) {
       bucket.rewardsPaid += p.lovelace;
+      bucket.rewards.push(p.lovelace);
       bucket.taskHashes.add(p.taskHash);
     }
   }
@@ -167,9 +189,7 @@ export function computeMonthlyTreasuryActivity(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, data]) => {
       const [year, mon] = month.split("-").map(Number);
-      const platformFee = Math.round(
-        data.rewardsPaid * PLATFORM_COMMISSION_RATE,
-      );
+      const platformFee = computePlatformFee(data.rewards, commissionRate);
       return {
         month,
         label: MONTH_FORMATTER.format(
@@ -179,7 +199,7 @@ export function computeMonthlyTreasuryActivity(
         deposits: data.deposits,
         rewardsPaid: data.rewardsPaid,
         platformFee,
-        netFlow: data.deposits - data.rewardsPaid - platformFee,
+        netFlow: data.deposits - data.rewardsPaid,
       };
     });
 }
@@ -187,7 +207,7 @@ export function computeMonthlyTreasuryActivity(
 export function computeBurnRate(summary: TreasuryReportSummary): number | null {
   if (summary.totalDeposited === 0) return null;
   return (
-    ((summary.rewardsDistributed + summary.platformFee) /
+    ((summary.rewardsDistributed + (summary.platformFee ?? 0)) /
       summary.totalDeposited) *
     100
   );
@@ -410,6 +430,12 @@ export function escapeCsvCell(value: string): string {
   return value;
 }
 
+/** "Platform Fee (5% of each reward, at least 1 ADA)", or no rate when unknown. */
+function platformFeeLabel(commissionRate: number | undefined): string {
+  const fee = describePlatformFee(commissionRate);
+  return fee ? `Platform Fee (${fee})` : "Platform Fee";
+}
+
 export function generateTreasuryReportCsv(
   projectTitle: string,
   projectId: string,
@@ -422,6 +448,11 @@ export function generateTreasuryReportCsv(
 ): string {
   const date = new Date().toISOString().split("T")[0];
   const toAda = (lovelace: number) => (lovelace / 1_000_000).toFixed(2);
+  // Every task pays something, so 0 for accepted tasks means their rewards
+  // could not be read. Leave the cell blank rather than state 0.
+  const rewardsAda = (lovelace: number, taskCount: number) =>
+    lovelace === 0 && taskCount > 0 ? "" : toAda(lovelace);
+  const feeAda = (fee: number | null) => (fee === null ? "" : toAda(fee));
 
   const rows: (string | undefined)[][] = [
     ["Treasury Report"],
@@ -434,8 +465,16 @@ export function generateTreasuryReportCsv(
     ["Summary", "Value"],
     ["Treasury Balance", `${toAda(summary.treasuryBalance)} ADA`],
     ["Total Deposited", `${toAda(summary.totalDeposited)} ADA`],
-    ["Rewards Distributed", `${toAda(summary.rewardsDistributed)} ADA`],
-    ["Platform Fee (1%)", `${toAda(summary.platformFee)} ADA`],
+    [
+      "Rewards Distributed",
+      summary.rewardsDistributed === 0 && summary.tasksCompleted > 0
+        ? ""
+        : `${toAda(summary.rewardsDistributed)} ADA`,
+    ],
+    [
+      platformFeeLabel(summary.commissionRate),
+      summary.platformFee === null ? "" : `${toAda(summary.platformFee)} ADA`,
+    ],
     ["Contributors", String(summary.contributorCount)],
     ["Tasks Completed", String(summary.tasksCompleted)],
   ];
@@ -455,8 +494,8 @@ export function generateTreasuryReportCsv(
         entry.label,
         String(entry.tasksCompleted),
         toAda(entry.deposits),
-        toAda(entry.rewardsPaid),
-        toAda(entry.platformFee),
+        rewardsAda(entry.rewardsPaid, entry.tasksCompleted),
+        feeAda(entry.platformFee),
         toAda(entry.netFlow),
       ]);
     }
@@ -467,7 +506,11 @@ export function generateTreasuryReportCsv(
     rows.push(["Contributor Breakdown"]);
     rows.push(["Contributor", "Tasks Completed", "Total Earned (ADA)"]);
     for (const c of contributors) {
-      rows.push([c.alias, String(c.tasksCompleted), toAda(c.totalEarned)]);
+      rows.push([
+        c.alias,
+        String(c.tasksCompleted),
+        rewardsAda(c.totalEarned, c.tasksCompleted),
+      ]);
     }
   }
 
@@ -488,7 +531,7 @@ export function generateTreasuryReportCsv(
         t.taskTitle,
         t.taskHash.slice(0, 8),
         t.contributor,
-        toAda(t.reward),
+        rewardsAda(t.reward, 1),
         t.approvedBy,
       ]);
     }

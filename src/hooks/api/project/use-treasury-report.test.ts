@@ -108,6 +108,7 @@ describe("computeTreasuryReport", () => {
   // rendered contributor="unknown" and reward=0.00 ADA (GH bug 2026-04-19).
   it("populates rewards and contributors from projectDetail, not allCommitments", () => {
     const detail = projectDetail({
+      commissionRate: 0.05,
       treasuryFundings: [funding()],
       tasks: [task({ taskHash: "task-a", lovelaceAmount: "25000000" })],
       submissions: [submission({ taskHash: "task-a", submittedBy: "alice" })],
@@ -119,7 +120,8 @@ describe("computeTreasuryReport", () => {
     assert.ok(result);
 
     assert.equal(result.summary.rewardsDistributed, 25_000_000);
-    assert.equal(result.summary.platformFee, 250_000);
+    // 25 ADA at 5% → 1.25 ADA, above the 1 ADA minimum.
+    assert.equal(result.summary.platformFee, 1_250_000);
     assert.equal(result.summary.tasksCompleted, 1);
 
     assert.equal(result.taskActivityLog.length, 1);
@@ -134,6 +136,7 @@ describe("computeTreasuryReport", () => {
 
   it("rolls monthly rewardsPaid and platformFee off the on-chain task amount", () => {
     const detail = projectDetail({
+      commissionRate: 0.05,
       treasuryFundings: [funding({ slot: 50, lovelaceAmount: 100_000_000 })],
       tasks: [task({ taskHash: "task-a", lovelaceAmount: "40000000" })],
       submissions: [submission({ taskHash: "task-a", slot: 100 })],
@@ -145,8 +148,62 @@ describe("computeTreasuryReport", () => {
     assert.equal(result.monthly.length > 0, true);
     const total = result.monthly.reduce((s, m) => s + m.rewardsPaid, 0);
     assert.equal(total, 40_000_000);
-    const feeTotal = result.monthly.reduce((s, m) => s + m.platformFee, 0);
-    assert.equal(feeTotal, 400_000);
+    const feeTotal = result.monthly.reduce(
+      (s, m) => s + (m.platformFee ?? 0),
+      0,
+    );
+    assert.equal(feeTotal, 2_000_000);
+  });
+
+  it("charges the 1 ADA minimum when the project's rate gives less", () => {
+    const detail = projectDetail({
+      commissionRate: 0.05,
+      treasuryFundings: [funding({ slot: 50, lovelaceAmount: 100_000_000 })],
+      tasks: [task({ taskHash: "task-a", lovelaceAmount: "2000000" })],
+      submissions: [submission({ taskHash: "task-a", slot: 100 })],
+      assessments: [assessment({ taskHash: "task-a", slot: 200 })],
+    });
+
+    const result = computeTreasuryReport(detail, []);
+    assert.ok(result);
+    // 2 ADA at 5% is 0.1 ADA, so the minimum applies.
+    assert.equal(result.summary.platformFee, 1_000_000);
+    assert.equal(result.monthly.at(-1)?.platformFee, 1_000_000);
+  });
+
+  it("takes an accepted task's reward from its commitment once the task list drops it", () => {
+    const detail = projectDetail({
+      commissionRate: 0.05,
+      treasuryFundings: [funding({ slot: 50, lovelaceAmount: 100_000_000 })],
+      tasks: [],
+      submissions: [submission({ taskHash: "task-a", slot: 100 })],
+      assessments: [assessment({ taskHash: "task-a", slot: 200 })],
+    });
+
+    const result = computeTreasuryReport(detail, [
+      commitment({
+        taskHash: "task-a",
+        commitmentStatus: "ACCEPTED",
+        task: { lovelaceAmount: 40_000_000 },
+      }),
+    ]);
+    assert.ok(result);
+    assert.equal(result.monthly.at(-1)?.rewardsPaid, 40_000_000);
+    assert.equal(result.monthly.at(-1)?.platformFee, 2_000_000);
+    assert.equal(result.acceptedCommitments[0]?.lovelaceAmount, 40_000_000);
+    assert.equal(result.taskActivityLog[0]?.reward, 40_000_000);
+    assert.equal(result.summary.platformFee, 2_000_000);
+  });
+
+  it("reports an unknown platform fee, not 0, when the project has no rate", () => {
+    const detail = projectDetail({
+      treasuryFundings: [funding({ slot: 50, lovelaceAmount: 100_000_000 })],
+      tasks: [task({ taskHash: "task-a", lovelaceAmount: "40000000" })],
+      assessments: [assessment({ taskHash: "task-a", slot: 200 })],
+    });
+    const result = computeTreasuryReport(detail, []);
+    assert.equal(result?.summary.platformFee, null);
+    assert.equal(result?.monthly.at(-1)?.platformFee, null);
   });
 
   it("uses the latest submission per taskHash when picking contributor", () => {

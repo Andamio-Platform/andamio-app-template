@@ -6,6 +6,11 @@ import { ConnectWalletButton } from "~/components/auth/connect-wallet-button";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { useTransaction } from "~/hooks/tx/use-transaction";
 import {
+  isUserDeclinedTxError,
+  parseTxErrorMessage,
+  USER_DECLINED_NOTICE,
+} from "~/lib/tx-error-messages";
+import {
   AndamioCard,
   AndamioCardContent,
   AndamioCardDescription,
@@ -57,7 +62,7 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
     authenticate,
     logout,
   } = useAndamioAuth();
-  const { state: txState, execute, reset } = useTransaction();
+  const { state: txState, error: txError, execute, reset } = useTransaction();
 
   // Get wallet address when connected (with bech32 conversion)
   useEffect(() => {
@@ -151,27 +156,38 @@ export function RegistrationFlow({ onMinted, onBack }: RegistrationFlowProps) {
     );
   }
 
-  // Transaction error (user declined or network issue)
+  // Transaction error. Declining to sign is the user's choice, not a failure.
   if (txState === "error") {
+    const declined = isUserDeclinedTxError(txError?.message);
     return (
       <div className="w-full max-w-md mx-auto">
         <AndamioCard>
           <AndamioCardHeader className="text-center pb-2">
             <div className="flex justify-center mb-2">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
-                <AccessTokenIcon className="h-7 w-7 text-destructive" />
+              <div
+                className={`flex h-14 w-14 items-center justify-center rounded-full ${declined ? "bg-muted" : "bg-destructive/10"}`}
+              >
+                <AccessTokenIcon
+                  className={`h-7 w-7 ${declined ? "text-muted-foreground" : "text-destructive"}`}
+                />
               </div>
             </div>
-            <AndamioCardTitle className="text-xl">Transaction Cancelled</AndamioCardTitle>
+            <AndamioCardTitle className="text-xl">
+              {declined ? USER_DECLINED_NOTICE.title : "Transaction Failed"}
+            </AndamioCardTitle>
             <AndamioCardDescription>
-              The transaction was not completed.
+              {declined
+                ? USER_DECLINED_NOTICE.description
+                : (parseTxErrorMessage(txError?.message) ?? "The transaction was not completed.")}
             </AndamioCardDescription>
           </AndamioCardHeader>
 
           <AndamioCardContent className="space-y-4">
-            <AndamioText variant="small" className="text-center text-muted-foreground">
-              You can try again with the same alias or go back to choose a different one.
-            </AndamioText>
+            {!declined && (
+              <AndamioText variant="small" className="text-center text-muted-foreground">
+                You can try again with the same alias or go back to choose a different one.
+              </AndamioText>
+            )}
             <AndamioButton
               onClick={() => reset()}
               className="w-full"

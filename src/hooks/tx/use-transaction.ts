@@ -76,7 +76,12 @@ import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { PROXY_BASE } from "~/lib/gateway";
 import { txWatcherStore } from "~/stores/tx-watcher-store";
 import { pendingTxRegistrations } from "~/lib/pending-tx-registrations";
-import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import {
+  isUserDeclinedTxError,
+  parseTxErrorMessage,
+  USER_DECLINED_NOTICE,
+} from "~/lib/tx-error-messages";
+import { TX_SUBMITTED_NOTICE } from "~/lib/tx-submitted-notice";
 import type { TxRecoveryContext } from "~/types/tx-recovery";
 import { buildWatcherToastConfig } from "~/lib/tx-watcher-toast-config";
 import { validateRecoveryContext } from "~/hooks/tx/validate-recovery-context";
@@ -333,18 +338,18 @@ export function useTransaction() {
         // Gate on registrationSucceeded: if registration failed, the "tracking failed"
         // toast is already showing with the same txHash id — don't replace it with a
         // misleading "waiting for confirmation" spinner for a TX the client isn't watching.
+        // Neither toast claims success: a sent transaction can still fail. The
+        // watcher's toast says it succeeded once it confirms.
         if (shouldRegister && registrationSucceeded) {
-          toast(ui.successInfo, {
+          toast(TX_SUBMITTED_NOTICE.title, {
             id: txHash,
             icon: loadingSpinner,
             duration: Infinity,
-            description: ui.requiresDBUpdate
-              ? "Transaction submitted. Waiting for confirmation..."
-              : "Transaction submitted to blockchain!",
+            description: TX_SUBMITTED_NOTICE.waiting,
           });
         } else if (!shouldRegister) {
-          toast.success(ui.successInfo, {
-            description: "Transaction submitted to blockchain!",
+          toast(TX_SUBMITTED_NOTICE.title, {
+            description: TX_SUBMITTED_NOTICE.untracked,
             action: explorerUrl
               ? {
                   label: "View Transaction",
@@ -368,9 +373,16 @@ export function useTransaction() {
         setError(error);
         setState("error");
 
-        toast.error("Transaction Failed", {
-          description: error.message,
-        });
+        if (isUserDeclinedTxError(rawError.message)) {
+          // Declining is the user's choice, not a failure: a neutral notice.
+          toast(USER_DECLINED_NOTICE.title, {
+            description: USER_DECLINED_NOTICE.description,
+          });
+        } else {
+          toast.error("Transaction Failed", {
+            description: error.message,
+          });
+        }
 
         onError?.(error);
       }

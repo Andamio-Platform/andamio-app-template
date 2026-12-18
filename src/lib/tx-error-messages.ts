@@ -42,6 +42,24 @@ export const TX_ERROR_MAP: Record<string, string> = {
   TIMEOUT: "The transaction timed out. Please try again.",
 };
 
+/** What a declined signature reads, wherever it is shown. */
+export const USER_DECLINED_NOTICE = {
+  title: "Signing canceled",
+  description: "Nothing was sent. You can try again when you're ready.",
+} as const;
+
+/**
+ * Whether the error is the user declining to sign in their wallet. Declining is
+ * the user's choice, not a failure, so it is never shown as one. Matches the
+ * wallet's raw message and the hook's humanized "You declined to sign…".
+ */
+export function isUserDeclinedTxError(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  return /user declined|user rejected|user denied|declined to sign|sign(ing)? (request )?(was )?(declined|rejected)/i.test(
+    raw,
+  );
+}
+
 /**
  * Check if an error message is about insufficient collateral.
  * Used by UI components to show contextual help links.

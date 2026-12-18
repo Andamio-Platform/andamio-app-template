@@ -320,9 +320,6 @@ export function MintModuleTokens({
             result={result}
             error={error?.message ?? null}
             onRetry={() => reset()}
-            messages={{
-              success: "Transaction submitted! Waiting for confirmation...",
-            }}
           />
         )}
 

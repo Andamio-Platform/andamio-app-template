@@ -23,7 +23,7 @@ import {
 } from "~/components/andamio";
 import { TransactionButton } from "~/components/tx/transaction-button";
 import { TransactionStatus } from "~/components/tx/transaction-status";
-import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { isUserDeclinedTxError, parseTxErrorMessage } from "~/lib/tx-error-messages";
 import { AndamioText } from "~/components/andamio/andamio-text";
 import {
   AddIcon,
@@ -248,6 +248,8 @@ export function CreateCourseDialog({ defaultOpen = false }: CreateCourseDialogPr
       },
       onError: (txError) => {
         console.error("[CreateCourse] Error:", txError);
+        // `useTransaction` already showed the neutral declined notice.
+        if (isUserDeclinedTxError(txError.message)) return;
         toast.error("Minting Failed", {
           description: txError.message || "Failed to create course NFT",
         });
@@ -354,9 +356,6 @@ export function CreateCourseDialog({ defaultOpen = false }: CreateCourseDialogPr
                 result={result}
                 error={parseTxErrorMessage(error?.message)}
                 onRetry={() => reset()}
-                messages={{
-                  success: ui.successInfo,
-                }}
               />
             )}
 

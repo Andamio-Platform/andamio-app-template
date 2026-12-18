@@ -246,9 +246,6 @@ export function CreateCourse({ onSuccess }: CreateCourseProps) {
             result={result}
             error={parseTxErrorMessage(error?.message)}
             onRetry={() => reset()}
-            messages={{
-              success: "Transaction submitted! Waiting for confirmation...",
-            }}
           />
         )}
 

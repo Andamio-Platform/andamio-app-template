@@ -7,7 +7,7 @@ import { useSuccessNotification } from "~/hooks/ui/use-success-notification";
 import { UI_TIMEOUTS } from "~/config/ui-constants";
 import { useTransaction } from "~/hooks/tx/use-transaction";
 import { useTxStream } from "~/hooks/tx/use-tx-stream";
-import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { isUserDeclinedTxError, parseTxErrorMessage } from "~/lib/tx-error-messages";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAssignmentCommitment, useSubmitEvidence } from "~/hooks/api/course";
 import { courseStudentKeys, useStudentCourses } from "~/hooks/api/course/use-course-student";
@@ -279,7 +279,10 @@ export function AssignmentCommitment({
       onSuccess: () => {
         setHasUnsavedChanges(false);
       },
-      onError: (err) => setTxError(err.message),
+      onError: (err) => {
+        // A declined signature is not a failure: the status panel says so.
+        if (!isUserDeclinedTxError(err.message)) setTxError(err.message);
+      },
     });
   };
 
@@ -589,7 +592,9 @@ export function AssignmentCommitment({
                               onSuccess: () => {
                                 setHasUnsavedChanges(false);
                               },
-                              onError: (err) => setTxError(err.message),
+                              onError: (err) => {
+                                if (!isUserDeclinedTxError(err.message)) setTxError(err.message);
+                              },
                             });
                           }}
                           submitLabel="Submit Assignment"

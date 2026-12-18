@@ -27,6 +27,7 @@ import { PendingIcon, TokenIcon, TeacherIcon, EditIcon, SuccessIcon, Contributor
 import type { JSONContent } from "@tiptap/core";
 import { computeAssignmentInfoHash } from "@andamio/core/hashing";
 import { formatLovelace } from "~/lib/cardano-utils";
+import { findTaskReward, formatTaskReward } from "~/lib/task-reward";
 import { formatCommitmentStatus, formatTaskStatus } from "~/lib/format-status";
 import { TaskCommit, TaskAction, ProjectCredentialClaim } from "~/components/tx";
 import { ConnectWalletPrompt } from "~/components/auth/connect-wallet-prompt";
@@ -169,11 +170,13 @@ export default function TaskDetailPage() {
 
   const isTaskAccepted = commitment?.commitmentStatus === "ACCEPTED";
 
-  // Derive accepted task reward from project tasks
+  // Accepted task reward, from the task. `null` when it is not known.
   const acceptedTaskReward = useMemo(() => {
-    if (!isTaskAccepted || !task) return "0";
-    return task.lovelaceAmount ?? "0";
+    if (!isTaskAccepted || !task) return null;
+    return findTaskReward([task], task.taskHash);
   }, [isTaskAccepted, task]);
+  const rewardText =
+    acceptedTaskReward === null ? null : formatLovelace(acceptedTaskReward);
 
   // Check if evidence is valid (has actual content)
   const hasValidEvidence = evidence?.content &&
@@ -301,7 +304,7 @@ export default function TaskDetailPage() {
         <AndamioDashboardStat
           icon={TokenIcon}
           label="Reward"
-          value={formatLovelace(task.lovelaceAmount ?? "0")}
+          value={formatTaskReward(task)}
           iconColor="success"
         />
         <AndamioDashboardStat
@@ -416,7 +419,7 @@ export default function TaskDetailPage() {
                       Your work was accepted!
                     </AndamioText>
                     <AndamioText variant="small" className="mt-1">
-                      You earned {formatLovelace(acceptedTaskReward)}. Choose your next step below.
+                      {rewardText && `You earned ${rewardText}. `}Choose your next step below.
                     </AndamioText>
                   </div>
                 </div>
@@ -435,7 +438,7 @@ export default function TaskDetailPage() {
                             <AndamioText className="font-medium">Continue Contributing</AndamioText>
                           </div>
                           <AndamioText variant="small">
-                            Browse {availableTaskCount} available {availableTaskCount === 1 ? "task" : "tasks"} and commit to a new one. Your {formatLovelace(acceptedTaskReward)} reward will be claimed automatically.
+                            Browse {availableTaskCount} available {availableTaskCount === 1 ? "task" : "tasks"} and commit to a new one. Your {rewardText && `${rewardText} `}reward will be claimed automatically.
                           </AndamioText>
                         </div>
                       </Link>
@@ -446,7 +449,7 @@ export default function TaskDetailPage() {
                           <AndamioText className="font-medium text-muted-foreground">No Tasks Available</AndamioText>
                         </div>
                         <AndamioText variant="small">
-                          There are no open tasks in this project right now. Claim your credential and {formatLovelace(acceptedTaskReward)} reward below.
+                          There are no open tasks in this project right now. Claim your credential and {rewardText && `${rewardText} `}reward below.
                         </AndamioText>
                       </div>
                     )}
@@ -462,7 +465,7 @@ export default function TaskDetailPage() {
                         <AndamioText className="font-medium">Leave & Claim</AndamioText>
                       </div>
                       <AndamioText variant="small">
-                        Leave the project, claim {formatLovelace(acceptedTaskReward)} in rewards, and mint your credential NFT.
+                        Leave the project, claim {rewardText ? `${rewardText} in rewards` : "your reward"}, and mint your credential NFT.
                       </AndamioText>
                     </button>
                   </div>
@@ -477,6 +480,7 @@ export default function TaskDetailPage() {
                       taskHash={taskHash}
                       projectTitle={project?.title || undefined}
                       pendingRewardLovelace={acceptedTaskReward}
+                      commissionRate={project?.commissionRate}
                       onSuccess={async () => {
                         await refreshData();
                       }}
@@ -914,6 +918,7 @@ export default function TaskDetailPage() {
               taskStatus={task.taskStatus}
               isFirstCommit={isFirstCommit}
               willClaimRewards={willClaimRewards}
+              commissionRate={project?.commissionRate}
               previousAcceptedTaskHash={previousAcceptedTaskHash}
               onSuccess={async () => {
                 // Await cache refresh BEFORE clearing editing state.

@@ -17,7 +17,7 @@ import { useTxStream } from "~/hooks/tx/use-tx-stream";
 import { useUpdateCourseModuleStatus } from "~/hooks/api/course/use-course-module";
 import { TransactionButton } from "./transaction-button";
 import { TransactionStatus } from "./transaction-status";
-import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { isUserDeclinedTxError, parseTxErrorMessage } from "~/lib/tx-error-messages";
 import {
   AndamioCard,
   AndamioCardContent,
@@ -163,10 +163,12 @@ export function BurnModuleTokens({
       },
       onError: (txError) => {
         console.error("[BurnModuleTokens] Error:", txError);
+        onError?.(txError);
+        // `useTransaction` already showed the neutral declined notice.
+        if (isUserDeclinedTxError(txError.message)) return;
         toast.error("Disable Failed", {
           description: txError.message || "Failed to disable module tokens",
         });
-        onError?.(txError);
       },
     });
   };
@@ -254,9 +256,6 @@ export function BurnModuleTokens({
             result={result}
             error={parseTxErrorMessage(error?.message)}
             onRetry={() => reset()}
-            messages={{
-              success: "Transaction submitted! Waiting for confirmation...",
-            }}
           />
         )}
 

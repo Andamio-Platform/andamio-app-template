@@ -607,11 +607,6 @@ export function MintAccessToken({ onSuccess, onSubmitted, skipCeremony = false }
             result={result}
             error={parseTxErrorMessage(error?.message)}
             onRetry={() => reset()}
-            messages={{
-              success: (result?.requiresDBUpdate || result?.requiresOnChainConfirmation)
-                ? "Transaction submitted! Waiting for confirmation..."
-                : "Transaction submitted to blockchain!",
-            }}
           />
         )}
 

@@ -8,10 +8,15 @@
  */
 
 import React from "react";
-import { VerifiedIcon, ErrorIcon, ExternalLinkIcon, LoadingIcon, CloseIcon } from "~/components/icons";
+import { ErrorIcon, ExternalLinkIcon, LoadingIcon, CloseIcon, InfoIcon } from "~/components/icons";
 import { AndamioButton } from "~/components/andamio/andamio-button";
 import { AndamioText } from "~/components/andamio/andamio-text";
-import { isCollateralError } from "~/lib/tx-error-messages";
+import {
+  isCollateralError,
+  isUserDeclinedTxError,
+  USER_DECLINED_NOTICE,
+} from "~/lib/tx-error-messages";
+import { TX_SUBMITTED_NOTICE } from "~/lib/tx-submitted-notice";
 import type { TransactionResult, TransactionState } from "~/types/transaction";
 
 export interface TransactionStatusProps {
@@ -49,7 +54,7 @@ const DEFAULT_MESSAGES: Record<TransactionState, string> = {
   signing: "Please sign the transaction in your wallet",
   submitting: "Submitting transaction to the blockchain...",
   confirming: "Waiting for blockchain confirmation...",
-  success: "Transaction submitted successfully!",
+  success: TX_SUBMITTED_NOTICE.title,
   error: "Transaction failed",
 };
 
@@ -82,14 +87,23 @@ export function TransactionStatus({
 
   const text = { ...DEFAULT_MESSAGES, ...messages };
 
-  // Success state
+  // Sent, not yet confirmed. A sent transaction can still fail, so this never
+  // claims success: a tracked one is waiting, an untracked one is the explorer's.
   if (state === "success" && result?.success) {
+    const tracked = !!(result.requiresDBUpdate || result.requiresOnChainConfirmation);
     return (
-      <div className="rounded-sm border border-primary/30 bg-primary/5 p-4" role="status" aria-live="polite">
+      <div className="rounded-sm border bg-muted/30 p-4" role="status" aria-live="polite">
         <div className="flex items-start gap-3">
-          <VerifiedIcon className="h-5 w-5 text-primary shrink-0" />
+          {tracked ? (
+            <LoadingIcon className="h-5 w-5 animate-spin text-muted-foreground shrink-0" />
+          ) : (
+            <InfoIcon className="h-5 w-5 text-muted-foreground shrink-0" />
+          )}
           <div className="flex-1 space-y-2">
             <AndamioText variant="small" className="font-medium text-foreground">{text.success}</AndamioText>
+            <AndamioText variant="small" className="text-xs text-muted-foreground">
+              {tracked ? TX_SUBMITTED_NOTICE.waiting : TX_SUBMITTED_NOTICE.untracked}
+            </AndamioText>
             {result.txHash && (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <code className="font-mono">{result.txHash.slice(0, 16)}...{result.txHash.slice(-8)}</code>
@@ -100,12 +114,41 @@ export function TransactionStatus({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-primary hover:underline"
                   >
-                    View <ExternalLinkIcon className="h-3 w-3" />
+                    View Transaction <ExternalLinkIcon className="h-3 w-3" />
                   </a>
                 )}
               </div>
             )}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Declined: the user's choice, not a failure. Neutral, never the red alert.
+  if (state === "error" && isUserDeclinedTxError(error)) {
+    return (
+      <div className="rounded-sm border bg-muted/30 p-4" role="status" aria-live="polite">
+        <div className="flex items-start gap-3">
+          <InfoIcon className="h-5 w-5 text-muted-foreground shrink-0" />
+          <div className="flex-1 space-y-2">
+            <AndamioText variant="small" className="font-medium text-foreground">
+              {USER_DECLINED_NOTICE.title}
+            </AndamioText>
+            <AndamioText variant="small" className="text-xs text-muted-foreground">
+              {USER_DECLINED_NOTICE.description}
+            </AndamioText>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="shrink-0 rounded-full p-1 hover:bg-muted"
+              aria-label="Dismiss"
+            >
+              <CloseIcon className="h-4 w-4 text-muted-foreground" />
+            </button>
+          )}
         </div>
       </div>
     );

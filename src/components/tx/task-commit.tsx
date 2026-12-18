@@ -23,6 +23,7 @@ import { useTxStream } from "~/hooks/tx/use-tx-stream";
 import { TransactionButton } from "./transaction-button";
 import { TransactionStatus } from "./transaction-status";
 import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { platformFeeDeduction } from "~/lib/platform-fee";
 import {
   AndamioCard,
   AndamioCardContent,
@@ -89,6 +90,9 @@ export interface TaskCommitProps {
    */
   willClaimRewards?: boolean;
 
+  /** The project's commission rate, for the platform fee. */
+  commissionRate?: number;
+
   /**
    * Task hash of the contributor's previous ACCEPTED commitment in this project.
    * Sent as `previous_task_hash` in TX registration metadata so the gateway can
@@ -148,6 +152,7 @@ export function TaskCommit({
   taskEvidence,
   isFirstCommit = false,
   willClaimRewards = false,
+  commissionRate,
   previousAcceptedTaskHash,
   taskStatus,
   onSuccess,
@@ -361,9 +366,6 @@ export function TaskCommit({
             result={result}
             error={parseTxErrorMessage(error?.message)}
             onRetry={() => reset()}
-            messages={{
-              success: "Transaction submitted! Waiting for confirmation...",
-            }}
           />
         )}
 
@@ -419,7 +421,7 @@ export function TaskCommit({
         {/* Commission Notice */}
         {willClaimRewards && showAction && (
           <AndamioText variant="small" className="text-xs text-muted-foreground">
-            A small commission is deducted from task rewards to support the Andamio platform.
+            Your reward is paid minus {platformFeeDeduction(commissionRate)}.
           </AndamioText>
         )}
 

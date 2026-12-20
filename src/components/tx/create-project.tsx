@@ -22,7 +22,8 @@
 
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import type React from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -39,6 +40,7 @@ import {
 import { TransactionButton } from "./transaction-button";
 import { TransactionStatus } from "./transaction-status";
 import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { registerOrUpdate } from "~/lib/register-or-update";
 import { CoursePrereqsSelector, type CoursePrereq } from "./course-prereqs-selector";
 import {
   AndamioCard,
@@ -157,25 +159,12 @@ export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCo
    * Create the project record: owner register, or owner update on 409 (the
    * record already exists). Returns whether either succeeded.
    */
-  const registerProjectRecord = async (id: string, projectTitle: string): Promise<boolean> => {
-    try {
-      await registerProject.mutateAsync({ projectId: id, title: projectTitle });
-      return true;
-    } catch (err) {
-      const registerError = err as Error & { status?: number };
-      if (registerError.status !== 409) {
-        console.error("[CreateProject] Registration failed:", err);
-        return false;
-      }
-      try {
-        await updateProject.mutateAsync({ projectId: id, data: { title: projectTitle } });
-        return true;
-      } catch (updateErr) {
-        console.error("[CreateProject] Update failed:", updateErr);
-        return false;
-      }
-    }
-  };
+  const registerProjectRecord = (id: string, projectTitle: string): Promise<boolean> =>
+    registerOrUpdate(
+      () => registerProject.mutateAsync({ projectId: id, title: projectTitle }),
+      () => updateProject.mutateAsync({ projectId: id, data: { title: projectTitle } }),
+      "[CreateProject]",
+    );
 
   // Watch for gateway confirmation after TX submission
   const { status: txStatus, isSuccess: txConfirmed, isFailed: txFailed } = useTxStream(

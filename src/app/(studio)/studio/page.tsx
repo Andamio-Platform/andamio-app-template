@@ -38,6 +38,7 @@ import { AndamioText } from "~/components/andamio/andamio-text";
 import { AndamioHeading } from "~/components/andamio/andamio-heading";
 import { PendingProjectBanner } from "~/components/studio/pending-project-banner";
 import { pendingProject } from "~/lib/pending-project";
+import { registerOrUpdate } from "~/lib/register-or-update";
 import { useStudioContext } from "./studio-context";
 
 // =============================================================================
@@ -304,29 +305,11 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
           ) {
             hasRegisteredRef.current = true;
 
-            let registrationSucceeded = false;
-            try {
-              await registerCourse.mutateAsync({
-                courseId: metadata.policyId,
-                title: metadata.title,
-              });
-              registrationSucceeded = true;
-            } catch (err) {
-              const error = err as Error & { status?: number };
-              if (error.status === 409) {
-                try {
-                  await updateCourse.mutateAsync({
-                    courseId: metadata.policyId,
-                    data: { title: metadata.title },
-                  });
-                  registrationSucceeded = true;
-                } catch (updateErr) {
-                  console.error("[CreateCourse] Update failed:", updateErr);
-                }
-              } else {
-                console.error("[CreateCourse] Registration failed:", err);
-              }
-            }
+            const registrationSucceeded = await registerOrUpdate(
+              () => registerCourse.mutateAsync({ courseId: metadata.policyId, title: metadata.title }),
+              () => updateCourse.mutateAsync({ courseId: metadata.policyId, data: { title: metadata.title } }),
+              "[CreateCourse]",
+            );
 
             await invalidateTeacherCourses();
 

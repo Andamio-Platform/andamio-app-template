@@ -288,11 +288,16 @@ export function useTransaction() {
             });
             // Persistent "tracking failed" toast. User action: reload to trigger on-load recovery.
             // Do NOT auto-dismiss — the pending-tx indicator must stay until the user sees it.
+            // Course and project creation also skip the owner registration that
+            // runs on confirmation; the studio's Register card recovers it.
+            const isInstanceCreate =
+              txType === "INSTANCE_COURSE_CREATE" || txType === "INSTANCE_PROJECT_CREATE";
             toast("Transaction submitted but tracking failed", {
               id: txHash,
               duration: Infinity,
-              description:
-                "Your transaction is on the blockchain. Reload this page to retry tracking — the gateway will pick it up then.",
+              description: isInstanceCreate
+                ? "Your transaction is on the blockchain. Once it confirms, open Studio and use the Register card to finish setting it up."
+                : "Your transaction is on the blockchain. Reload this page to retry tracking — the gateway will pick it up then.",
             });
           }
 

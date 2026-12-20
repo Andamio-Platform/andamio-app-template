@@ -32,6 +32,7 @@ import { useRegisterCourse, useUpdateCourse } from "~/hooks/api";
 import { TransactionButton } from "./transaction-button";
 import { TransactionStatus } from "./transaction-status";
 import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { registerOrUpdate } from "~/lib/register-or-update";
 import {
   AndamioCard,
   AndamioCardContent,
@@ -75,39 +76,22 @@ export function CreateCourse({ onSuccess }: CreateCourseProps) {
 
   const [initiatorData, setInitiatorData] = useState<{ used_addresses: string[]; change_address: string } | null>(null);
   const [title, setTitle] = useState("");
-  const [courseId, setCourseId] = useState<string | null>(null);
 
-  // Use ref to avoid stale closure in onComplete callback
-  // (matches pattern from create-course-dialog.tsx)
+  // onComplete runs from the stream hook's callback; read the id from a ref so
+  // it never sees a stale render's value.
   const courseIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    courseIdRef.current = courseId;
-  }, [courseId]);
   const hasRegisteredRef = useRef(false);
 
   /**
    * Create the course record: owner register, or owner update on 409 (the
    * record already exists). Returns whether either succeeded.
    */
-  const registerCourseRecord = async (id: string, courseTitle: string): Promise<boolean> => {
-    try {
-      await registerCourse.mutateAsync({ courseId: id, title: courseTitle });
-      return true;
-    } catch (err) {
-      const registerError = err as Error & { status?: number };
-      if (registerError.status !== 409) {
-        console.error("[CreateCourse] Registration failed:", err);
-        return false;
-      }
-      try {
-        await updateCourse.mutateAsync({ courseId: id, data: { title: courseTitle } });
-        return true;
-      } catch (updateErr) {
-        console.error("[CreateCourse] Update failed:", updateErr);
-        return false;
-      }
-    }
-  };
+  const registerCourseRecord = (id: string, courseTitle: string): Promise<boolean> =>
+    registerOrUpdate(
+      () => registerCourse.mutateAsync({ courseId: id, title: courseTitle }),
+      () => updateCourse.mutateAsync({ courseId: id, data: { title: courseTitle } }),
+      "[CreateCourse]",
+    );
 
   // Watch for gateway confirmation after TX submission
   const { status: txStatus, isSuccess: txConfirmed, isFailed: txFailed } = useTxStream(
@@ -193,7 +177,6 @@ export function CreateCourse({ onSuccess }: CreateCourseProps) {
     }
 
     hasRegisteredRef.current = false;
-    setCourseId(null);
     courseIdRef.current = null;
 
     // Gateway enforces single teacher (owner) at creation time.
@@ -211,7 +194,7 @@ export function CreateCourse({ onSuccess }: CreateCourseProps) {
         // Extract course_id from the API response; owner register uses it
         const extractedCourseId = txResult.apiResponse?.course_id as string | undefined;
         if (extractedCourseId) {
-          setCourseId(extractedCourseId);
+          courseIdRef.current = extractedCourseId;
         }
       },
       onError: (txError) => {

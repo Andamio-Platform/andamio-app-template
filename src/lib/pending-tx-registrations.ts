@@ -39,7 +39,6 @@ export interface PendingTxRegistration {
   gatewayTxType: string;
   /** Frontend TransactionType (e.g., "PROJECT_CONTRIBUTOR_TASK_COMMIT"); used for getTransactionUI() lookup on recovery */
   frontendTxType: TransactionType;
-  metadata?: Record<string, string>;
   recoveryContext?: TxRecoveryContext;
   /** Date.now() timestamp */
   createdAt: number;

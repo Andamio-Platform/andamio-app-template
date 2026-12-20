@@ -24,7 +24,6 @@ function makeEntry(
     txHash: "0xtxhashabcdef",
     gatewayTxType: "project_join",
     frontendTxType: "PROJECT_CONTRIBUTOR_TASK_COMMIT",
-    metadata: { foo: "bar" },
     recoveryContext: {
       kind: "project_contributor",
       projectId: "p1",
@@ -39,7 +38,6 @@ interface RegisterCall {
   txHash: string;
   gatewayTxType: string;
   jwt: string;
-  metadata?: Record<string, string>;
   diagnosticTag?: string;
 }
 
@@ -73,8 +71,8 @@ describe("runPendingTxRecovery", () => {
   });
 
   function makeRegisterFn(behavior: "ok" | "throws"): RegisterFn {
-    return async (txHash, gatewayTxType, jwt, metadata, diagnosticTag) => {
-      registerCalls.push({ txHash, gatewayTxType, jwt, metadata, diagnosticTag });
+    return async (txHash, gatewayTxType, jwt, diagnosticTag) => {
+      registerCalls.push({ txHash, gatewayTxType, jwt, diagnosticTag });
       if (behavior === "throws") {
         throw new Error(`registerFn threw for ${txHash}`);
       }
@@ -120,7 +118,6 @@ describe("runPendingTxRecovery", () => {
       txHash: entry.txHash,
       gatewayTxType: entry.gatewayTxType,
       jwt: "jwt-1",
-      metadata: entry.metadata,
       diagnosticTag: "tx-register-recovery-failure",
     });
 
@@ -192,8 +189,8 @@ describe("runPendingTxRecovery", () => {
     const ok2 = makeEntry({ txHash: "0xok2" });
 
     // registerFn succeeds for txHashes containing "ok", throws for "bad".
-    const registerFn: RegisterFn = async (txHash, gatewayTxType, jwt, metadata, diagnosticTag) => {
-      registerCalls.push({ txHash, gatewayTxType, jwt, metadata, diagnosticTag });
+    const registerFn: RegisterFn = async (txHash, gatewayTxType, jwt, diagnosticTag) => {
+      registerCalls.push({ txHash, gatewayTxType, jwt, diagnosticTag });
       if (txHash.includes("bad")) throw new Error("nope");
     };
 

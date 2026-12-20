@@ -501,7 +501,6 @@ function MyContributionsContent() {
                         <ProjectCredentialClaim
                           projectNftPolicyId={projectId}
                           contributorStateId={projectDetail?.contributorStateId ?? "0".repeat(56)}
-                          taskHash={activeCommitment.taskHash}
                           projectTitle={projectDetail?.title || undefined}
                           pendingRewardLovelace={taskLovelace.toString()}
                           onSuccess={async () => {

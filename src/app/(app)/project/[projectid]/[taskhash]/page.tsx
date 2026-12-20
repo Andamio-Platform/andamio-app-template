@@ -502,7 +502,6 @@ export default function TaskDetailPage() {
                     <ProjectCredentialClaim
                       projectNftPolicyId={projectId}
                       contributorStateId={contributorStateId}
-                      taskHash={taskHash}
                       projectTitle={project?.title || undefined}
                       pendingRewardLovelace={acceptedTaskReward}
                       onSuccess={async () => {

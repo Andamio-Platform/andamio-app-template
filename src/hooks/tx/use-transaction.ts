@@ -140,8 +140,6 @@ export interface SimpleTransactionConfig<T extends TransactionType> {
   onError?: (error: Error) => void;
   /** Skip schema validation (use with caution) */
   skipValidation?: boolean;
-  /** Optional metadata for TX registration (e.g., course title for instance creation) */
-  metadata?: Record<string, string>;
   /**
    * Optional typed entity context. Two consumers read it: the indexer-fallback
    * path on polling timeout, and the R5 precision filter in
@@ -180,7 +178,7 @@ export function useTransaction() {
 
   const execute = useCallback(
     async <T extends TransactionType>(config: SimpleTransactionConfig<T>) => {
-      const { txType, params, onSuccess, onError, skipValidation, metadata } = config;
+      const { txType, params, onSuccess, onError, skipValidation } = config;
       const ui = getTransactionUI(txType);
 
       // Validate recoveryContext.kind matches the TX type. Mismatches are a
@@ -275,7 +273,7 @@ export function useTransaction() {
         if (shouldRegister) {
           const gatewayTxType = getGatewayTxType(txType);
           try {
-            await registerTransaction(txHash, gatewayTxType, jwt, metadata);
+            await registerTransaction(txHash, gatewayTxType, jwt);
             registrationSucceeded = true;
             console.log(`[${txType}] Transaction registered with gateway`);
           } catch (regError) {
@@ -286,7 +284,6 @@ export function useTransaction() {
               txHash,
               gatewayTxType,
               frontendTxType: txType,
-              metadata,
               recoveryContext,
             });
             // Persistent "tracking failed" toast. User action: reload to trigger on-load recovery.

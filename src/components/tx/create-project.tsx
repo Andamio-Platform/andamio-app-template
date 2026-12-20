@@ -9,8 +9,12 @@
  * 1. User enters title, managers, and prerequisites
  * 2. `useTransaction` builds, signs, submits, and registers TX
  * 3. `useTxStream` polls gateway for confirmation status
- * 4. When status is "updated", gateway has completed DB updates
- * 5. UI shows success and calls onSuccess callback
+ * 4. When status is "updated" (or a stalled "confirmed"), the project is on
+ *    chain: the component creates the project record through owner register,
+ *    and on 409 (record already exists) updates its title instead
+ * 5. On success the UI shows a success toast and calls onSuccess. If register
+ *    and update both fail, a warning toast links to the project page, where
+ *    the `RegisterProject` card finishes registration; onSuccess still runs
  *
  * @see ~/hooks/use-transaction.ts
  * @see ~/hooks/use-tx-stream.ts
@@ -18,15 +22,20 @@
 
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWallet } from "~/components/providers/wallet-provider";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { useTransaction } from "~/hooks/tx/use-transaction";
 import { useTxStream } from "~/hooks/tx/use-tx-stream";
 import { projectManagerKeys } from "~/hooks/api/project/use-project-manager";
-import { ownerProjectKeys } from "~/hooks/api/project/use-project-owner";
+import {
+  ownerProjectKeys,
+  useRegisterProject,
+  useUpdateProject,
+} from "~/hooks/api/project/use-project-owner";
 import { TransactionButton } from "./transaction-button";
 import { TransactionStatus } from "./transaction-status";
 import { parseTxErrorMessage } from "~/lib/tx-error-messages";
@@ -127,6 +136,7 @@ export interface CreateProjectProps {
  */
 export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCourseForProject }: CreateProjectProps) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const { user, isAuthenticated } = useAndamioAuth();
   const { wallet, connected } = useWallet();
   const { state, result, error, execute, reset } = useTransaction();
@@ -136,31 +146,83 @@ export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCo
   const [coursePrereqs, setCoursePrereqs] = useState<CoursePrereq[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [titleTouched, setTitleTouched] = useState(false);
+  // onComplete runs from the stream hook's callback; read the id from a ref so
+  // it never sees a stale render's value.
+  const projectIdRef = useRef<string | null>(null);
+  const hasRegisteredRef = useRef(false);
+  const registerProject = useRegisterProject();
+  const updateProject = useUpdateProject();
+
+  /**
+   * Create the project record: owner register, or owner update on 409 (the
+   * record already exists). Returns whether either succeeded.
+   */
+  const registerProjectRecord = async (id: string, projectTitle: string): Promise<boolean> => {
+    try {
+      await registerProject.mutateAsync({ projectId: id, title: projectTitle });
+      return true;
+    } catch (err) {
+      const registerError = err as Error & { status?: number };
+      if (registerError.status !== 409) {
+        console.error("[CreateProject] Registration failed:", err);
+        return false;
+      }
+      try {
+        await updateProject.mutateAsync({ projectId: id, data: { title: projectTitle } });
+        return true;
+      } catch (updateErr) {
+        console.error("[CreateProject] Update failed:", updateErr);
+        return false;
+      }
+    }
+  };
 
   // Watch for gateway confirmation after TX submission
   const { status: txStatus, isSuccess: txConfirmed, isFailed: txFailed } = useTxStream(
     result?.requiresDBUpdate ? result.txHash : null,
     {
       onComplete: (status) => {
-        // "updated" means Gateway has confirmed TX AND updated DB
-        if (status.state === "updated") {
-          console.log("[CreateProject] TX confirmed and DB updated by gateway");
+        // onComplete fires on terminal states only, so "confirmed" here is a
+        // stalled confirmation: the project is on chain either way.
+        if (status.state === "updated" || status.state === "confirmed") {
+          if (hasRegisteredRef.current) return;
+          hasRegisteredRef.current = true;
 
           // Invalidate project lists so both owner and manager lists show the new project
           void queryClient.invalidateQueries({ queryKey: projectManagerKeys.all });
           void queryClient.invalidateQueries({ queryKey: ownerProjectKeys.all });
 
-          toast.success("Project Created!", {
-            description: `"${title.trim()}" is now live on-chain`,
-          });
-
           // Notify parent that TX is confirmed (hide Cancel, update header)
           onConfirmed?.();
 
-          // Call parent callback with the project ID
-          if (projectId) {
-            void onSuccess?.(projectId);
+          const id = projectIdRef.current;
+          if (!id) {
+            // The build response carried no project_id, so there is nothing to
+            // register against; the project is on chain all the same.
+            toast.warning("Project Created (Registration Pending)", {
+              description: "Project is on-chain. Find it in the studio to finish registration.",
+            });
+            return;
           }
+          const projectTitle = title.trim();
+
+          void (async () => {
+            const registered = await registerProjectRecord(id, projectTitle);
+            if (registered) {
+              toast.success("Project Created!", {
+                description: `"${projectTitle}" is now live`,
+              });
+            } else {
+              toast.warning("Project Created (Registration Pending)", {
+                description: "Project is on-chain. Open it to finish registration.",
+                action: {
+                  label: "Open Project",
+                  onClick: () => router.push(`/studio/project/${id}`),
+                },
+              });
+            }
+            await onSuccess?.(id);
+          })();
         } else if (status.state === "failed" || status.state === "expired") {
           toast.error("Project Creation Failed", {
             description: status.last_error ?? "Please try again or contact support.",
@@ -206,6 +268,10 @@ export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCo
       return;
     }
 
+    hasRegisteredRef.current = false;
+    setProjectId(null);
+    projectIdRef.current = null;
+
     // Gateway enforces single manager (owner) at creation time.
     // Use /v2/tx/project/owner/managers/manage to add more managers after creation.
     await execute({
@@ -215,9 +281,6 @@ export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCo
         managers: [user.accessTokenAlias],
         course_prereqs: coursePrereqs,
         initiator_data: initiatorData,
-      },
-      metadata: {
-        title: title.trim(),
       },
       onSuccess: async (txResult) => {
         console.log("[CreateProject] TX submitted successfully!", txResult);
@@ -229,6 +292,7 @@ export function CreateProject({ onSuccess, onConfirmed, initialTitle, onCreateCo
         // Extract project_id from the API response (snake_case key from gateway)
         const extractedProjectId = (txResult.apiResponse?.project_id ?? txResult.apiResponse?.projectId) as string | undefined;
         if (extractedProjectId) {
+          projectIdRef.current = extractedProjectId;
           setProjectId(extractedProjectId);
         }
       },

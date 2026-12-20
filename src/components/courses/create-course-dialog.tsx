@@ -157,14 +157,10 @@ export function CreateCourseDialog({ defaultOpen = false }: CreateCourseDialogPr
             });
           } else {
             toast.warning("Course Created (Registration Pending)", {
-              description: "Course is on-chain. It may take a moment to appear.",
+              description: "Course is on-chain. Open it to finish registration.",
               action: {
-                label: "View On-Chain",
-                onClick: () =>
-                  window.open(
-                    `https://preprod.cardanoscan.io/token/${courseId}`,
-                    "_blank"
-                  ),
+                label: "Open Course",
+                onClick: () => router.push(`/studio/course/${courseId}`),
               },
             });
           }
@@ -231,9 +227,6 @@ export function CreateCourseDialog({ defaultOpen = false }: CreateCourseDialogPr
         alias: user.accessTokenAlias,
         teachers: [user.accessTokenAlias],
         initiator_data: initiatorData,
-      },
-      metadata: {
-        title: title.trim(),
       },
       onSuccess: async (txResult) => {
         const courseId = txResult.apiResponse?.course_id as string | undefined;

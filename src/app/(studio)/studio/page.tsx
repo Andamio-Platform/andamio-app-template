@@ -340,7 +340,11 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
               });
             } else {
               toast.warning("Course Created (Registration Pending)", {
-                description: "Course is on-chain. It may take a moment to appear.",
+                description: "Course is on-chain. Open it to finish registration.",
+                action: {
+                  label: "Open Course",
+                  onClick: () => router.push(`/studio/course/${metadata.policyId}`),
+                },
               });
             }
 
@@ -407,9 +411,6 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
         alias: user.accessTokenAlias,
         teachers: [user.accessTokenAlias],
         initiator_data: initiatorData,
-      },
-      metadata: {
-        title: title.trim(),
       },
       onSuccess: async (txResult) => {
         const courseId = txResult.apiResponse?.course_id as string | undefined;

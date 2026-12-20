@@ -57,7 +57,7 @@ The implementation lives in three layers:
 Step-by-step, when a contributor clicks "Commit to Task":
 
 ```
-1. Frontend saves the evidence: POST /project/contributor/commitment/submit
+1. Frontend saves the evidence: POST /api/v2/project/contributor/commitment/submit
    (the commitment is a DRAFT until the transaction lands)
 2. Frontend calls POST /api/v2/tx/project/commit
 3. Gateway builds unsigned CBOR with contributor's stake locked
@@ -70,6 +70,8 @@ Step-by-step, when a contributor clicks "Commit to Task":
 ```
 
 If the transaction fails or expires, the DRAFT stays behind. The task page does not treat it as a commitment: it pre-fills the commit editor with the draft's evidence.
+
+Submitting evidence for review (`TaskAction`) works the same way: it saves the evidence through the same endpoint before building its transaction.
 
 **Key insight**: `confirmed` means on-chain, but `updated` means the DB synced. Always wait for `updated` before refetching data.
 

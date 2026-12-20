@@ -23,7 +23,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
-import { txWatcherStore } from "~/stores/tx-watcher-store";
+import { isTaskCommitTx, txWatcherStore } from "~/stores/tx-watcher-store";
 import { registerTransaction } from "~/hooks/tx/use-tx-watcher";
 import { pendingTxRegistrations } from "~/lib/pending-tx-registrations";
 import { buildWatcherToastConfig } from "~/lib/tx-watcher-toast-config";
@@ -72,9 +72,8 @@ export function TxWatcherBridge({ children }: { children: ReactNode }) {
     const unsubscribe = txWatcherStore.subscribe((state) => {
       for (const [txHash, tx] of state.transactions) {
         if (
-          tx.txType === "PROJECT_CONTRIBUTOR_TASK_COMMIT" &&
+          isTaskCommitTx(tx.txType, tx.recoveryContext) &&
           tx.status?.state === "updated" &&
-          tx.recoveryContext?.kind === "project_contributor" &&
           !handled.has(txHash)
         ) {
           handled.add(txHash);

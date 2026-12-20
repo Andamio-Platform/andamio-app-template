@@ -16,11 +16,24 @@ import {
   __test_only__handlePollingTerminal,
   __test_only__handleTerminal,
   isTaskCommitPending,
+  isTaskCommitTx,
   type TxToastConfig,
   type WatchedTransaction,
 } from "./tx-watcher-store";
 import type { TxStatus } from "~/hooks/tx/use-tx-watcher";
 import type { TxRecoveryContext } from "~/types/tx-recovery";
+import type { PendingTxRegistration } from "~/lib/pending-tx-registrations";
+
+function pendingCommit(recoveryContext: TxRecoveryContext): PendingTxRegistration {
+  return {
+    schemaVersion: 2,
+    txHash: "tx-unregistered",
+    gatewayTxType: "project_join",
+    frontendTxType: "PROJECT_CONTRIBUTOR_TASK_COMMIT",
+    recoveryContext,
+    createdAt: Date.now(),
+  };
+}
 
 const TOAST_CONFIG: TxToastConfig = {
   successTitle: "Done",
@@ -183,6 +196,27 @@ describe("tx-watcher-store", () => {
       const entry = getEntry("tx-action")!;
       const next = new Map([["tx-action", { ...entry, txType: "PROJECT_CONTRIBUTOR_TASK_ACTION" }]]);
       assert.equal(isTaskCommitPending(next, "t1"), false);
+    });
+
+    it("is true for a commit whose gateway registration is still pending", () => {
+      const pending = [pendingCommit(PROJECT_RECOVERY)];
+      assert.equal(isTaskCommitPending(new Map(), "t1", pending), true);
+      assert.equal(isTaskCommitPending(new Map(), "t2", pending), false);
+    });
+
+    it("ignores a pending registration with a non-project recovery kind", () => {
+      const pending = [
+        pendingCommit({ kind: "course_assignment", courseId: "c1", moduleCode: "m1", sltHash: "s1" }),
+      ];
+      assert.equal(isTaskCommitPending(new Map(), "t1", pending), false);
+    });
+  });
+
+  describe("isTaskCommitTx", () => {
+    it("matches only a task commit with project contributor context", () => {
+      assert.equal(isTaskCommitTx("PROJECT_CONTRIBUTOR_TASK_COMMIT", PROJECT_RECOVERY), true);
+      assert.equal(isTaskCommitTx("PROJECT_CONTRIBUTOR_TASK_ACTION", PROJECT_RECOVERY), false);
+      assert.equal(isTaskCommitTx("PROJECT_CONTRIBUTOR_TASK_COMMIT", undefined), false);
     });
   });
 

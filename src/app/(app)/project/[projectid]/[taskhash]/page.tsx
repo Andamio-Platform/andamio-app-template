@@ -36,6 +36,8 @@ import { useContributorCommitment, useContributorCommitments, projectContributor
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { isTaskCommitPending, txWatcherStore } from "~/stores/tx-watcher-store";
+import { pendingTxRegistrations } from "~/lib/pending-tx-registrations";
+import { selectTaskCommitments } from "~/lib/task-commitment";
 import { getTransactionExplorerUrl } from "~/lib/constants";
 import { useStudentCompletionsForPrereqs } from "~/hooks/api/course/use-student-completions-for-prereqs";
 import { checkProjectEligibility } from "~/lib/project-eligibility";
@@ -150,45 +152,31 @@ export default function TaskDetailPage() {
     (c) => c.commitmentStatus !== "DRAFT"
   ).length === 0;
 
-  // Previous ACCEPTED task hash — its presence means this commit also claims
-  // rewards (willClaimRewards).
-  const previousAcceptedTaskHash = useMemo(() => {
-    return allMyCommitments.find(
-      (c) => c.commitmentStatus === "ACCEPTED" && c.taskHash !== taskHash
-    )?.taskHash;
-  }, [allMyCommitments, taskHash]);
+  // An ACCEPTED commitment on another task means this commit also claims its
+  // rewards.
+  const willClaimRewards = useMemo(
+    () =>
+      allMyCommitments.some(
+        (c) => c.commitmentStatus === "ACCEPTED" && c.taskHash !== taskHash,
+      ),
+    [allMyCommitments, taskHash],
+  );
 
-  const willClaimRewards = !!previousAcceptedTaskHash;
+  // The detail endpoint misses some commitments (chain-only, REFUSED), so the
+  // list is the fallback; a DRAFT (evidence saved before a commit TX that did
+  // not land) is kept apart so the commit flow stays available and its
+  // evidence pre-fills the editor. See selectTaskCommitments.
+  const { verifiedCommitment, listFallback, draftCommitment } =
+    selectTaskCommitments(commitment, allMyCommitments, taskHash);
 
-  // Fallback: when the commitment detail endpoint returns 404 (chain-only
-  // commitments, REFUSED state, or other cases where the single-get endpoint
-  // misses data), detect ANY matching commitment from the list endpoint.
-  // This prevents the UI from showing TaskCommit (which fails with STATE_ERROR
-  // since the UTxO is already consumed on-chain) instead of the correct
-  // status-specific UI (TaskAction for REFUSED/COMMITTED, etc.).
-  //
-  // A DRAFT (evidence saved, nothing on chain) is not a commitment. TaskCommit
-  // saves evidence before it submits, so a submit that fails or expires leaves
-  // one; as the active commitment it would hide the commit flow. It surfaces as
-  // `draftCommitment` instead, whose evidence pre-fills the new-commit editor.
-  const verifiedCommitment =
-    commitment && commitment.commitmentStatus !== "DRAFT" ? commitment : null;
-  const listFallback = !verifiedCommitment
-    ? allMyCommitments.find(
-        (c) => c.taskHash === taskHash && c.commitmentStatus !== "DRAFT",
-      ) ?? null
-    : null;
-  const draftCommitment =
-    (commitment?.commitmentStatus === "DRAFT" ? commitment : null) ??
-    allMyCommitments.find(
-      (c) => c.taskHash === taskHash && c.commitmentStatus === "DRAFT",
-    ) ??
-    null;
-
-  // A commit this tab is still watching: its saved evidence reads as a DRAFT,
-  // so the commit button stays hidden until the transaction settles.
+  // A commit still in flight: its saved evidence reads as a DRAFT, so the
+  // commit button stays hidden until the transaction settles. Pending
+  // registrations live in localStorage, read only when a draft exists.
+  const pendingRegistrations = draftCommitment
+    ? pendingTxRegistrations.getAll()
+    : [];
   const isCommitPending = useStore(txWatcherStore, (state) =>
-    isTaskCommitPending(state.transactions, taskHash),
+    isTaskCommitPending(state.transactions, taskHash, pendingRegistrations),
   );
 
   const isTaskAccepted = verifiedCommitment?.commitmentStatus === "ACCEPTED";

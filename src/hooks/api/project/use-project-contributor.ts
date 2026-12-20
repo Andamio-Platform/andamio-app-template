@@ -45,7 +45,7 @@
 import { useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
-import type { JSONContent } from "@tiptap/core";
+import { submitTaskEvidence, type SubmitTaskEvidenceInput } from "~/lib/task-commitment";
 import type {
   ContributorProjectsResponse as ApiContributorProjectsResponse,
   ContributorCommitmentsResponse as ApiContributorCommitmentsResponse,
@@ -507,11 +507,7 @@ export function useCreateCommitment() {
 // Submit Task Evidence (before the TX)
 // =============================================================================
 
-/** Input for submitting task evidence to the database */
-export interface SubmitTaskEvidenceInput {
-  taskHash: string;
-  evidence: JSONContent;
-}
+export type { SubmitTaskEvidenceInput };
 
 /**
  * Save task evidence content to the database before the TX that commits its hash.
@@ -537,34 +533,8 @@ export function useSubmitTaskEvidence() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: SubmitTaskEvidenceInput): Promise<void> => {
-      const response = await authenticatedFetch(
-        `${GATEWAY_API_BASE}/project/contributor/commitment/submit`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            task_hash: input.taskHash,
-            evidence: input.evidence,
-          }),
-        },
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-        console.error(
-          "[useSubmitTaskEvidence] Failed to save evidence to DB:",
-          errorText,
-        );
-        const error = new Error(
-          `Failed to save task evidence: ${response.status} ${response.statusText}`,
-        );
-        (error as Error & { status?: number }).status = response.status;
-        throw error;
-      }
-
-      console.log("[useSubmitTaskEvidence] Evidence saved to database");
-    },
+    mutationFn: (input: SubmitTaskEvidenceInput): Promise<void> =>
+      submitTaskEvidence(authenticatedFetch, input),
     onSuccess: (_data, variables) => {
       // Invalidate contributor commitments to refetch with new evidence
       void queryClient.invalidateQueries({

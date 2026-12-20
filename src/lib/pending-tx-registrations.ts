@@ -106,6 +106,12 @@ export const pendingTxRegistrations = {
   /** Get all pending registrations (safe for SSR, corrupted data, quota errors) */
   getAll: (): PendingTxRegistration[] => readAll(),
 
+  /** Get pending registrations younger than the TTL (expired ones are not in flight) */
+  getFresh: (): PendingTxRegistration[] => {
+    const cutoff = Date.now() - TTL_MS;
+    return readAll().filter((e) => e.createdAt > cutoff);
+  },
+
   /** Add a failed registration for later recovery */
   add: (entry: Omit<PendingTxRegistration, "createdAt" | "schemaVersion">): void => {
     const entries = readAll();

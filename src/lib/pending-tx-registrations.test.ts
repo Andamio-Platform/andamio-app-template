@@ -193,6 +193,21 @@ describe("pending-tx-registrations", () => {
     });
   });
 
+  describe("getFresh", () => {
+    it("leaves out entries older than the 2h TTL without writing storage", () => {
+      const now = Date.now();
+      const TTL_MS = 2 * 60 * 60 * 1000;
+      const stale = { ...V2_ENTRY_BASE, txHash: "0xstale", createdAt: now - TTL_MS - 1 };
+      const fresh = { ...V2_ENTRY_BASE, txHash: "0xfresh", createdAt: now - 1_000 };
+      fakeStorage.setItem(STORAGE_KEY, JSON.stringify([stale, fresh]));
+
+      const result = pendingTxRegistrations.getFresh();
+
+      assert.deepEqual(result.map((e) => e.txHash), ["0xfresh"]);
+      assert.equal(pendingTxRegistrations.getAll().length, 2);
+    });
+  });
+
   describe("pruneExpired", () => {
     it("removes entries older than the 2h TTL and keeps fresh ones", () => {
       const now = Date.now();

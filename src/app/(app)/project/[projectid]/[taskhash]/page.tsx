@@ -173,7 +173,7 @@ export default function TaskDetailPage() {
   // commit button stays hidden until the transaction settles. Pending
   // registrations live in localStorage, read only when a draft exists.
   const pendingRegistrations = draftCommitment
-    ? pendingTxRegistrations.getAll()
+    ? pendingTxRegistrations.getFresh()
     : [];
   const isCommitPending = useStore(txWatcherStore, (state) =>
     isTaskCommitPending(state.transactions, taskHash, pendingRegistrations),

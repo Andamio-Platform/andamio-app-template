@@ -10,11 +10,12 @@
 
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useRef } from "react";
 import { computeAssignmentInfoHash } from "@andamio/core/hashing";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
 import { useTransaction } from "~/hooks/tx/use-transaction";
 import { useTxStream } from "~/hooks/tx/use-tx-stream";
+import { useSubmitTaskEvidence } from "~/hooks/api/project/use-project-contributor";
 import { TransactionButton } from "./transaction-button";
 import { TransactionStatus } from "./transaction-status";
 import { parseTxErrorMessage } from "~/lib/tx-error-messages";
@@ -106,6 +107,9 @@ export function TaskAction({
 }: TaskActionProps) {
   const { user, isAuthenticated } = useAndamioAuth();
   const { state, result, error, execute, reset } = useTransaction();
+  const submitEvidence = useSubmitTaskEvidence();
+  // Guards the evidence save, which runs while the TX state is still idle.
+  const isSavingRef = useRef(false);
 
   // Watch for gateway confirmation after TX submission
   const { status: txStatus, isSuccess: txConfirmed, isFailed: txFailed } = useTxStream(
@@ -148,13 +152,38 @@ export function TaskAction({
   const ui = TRANSACTION_UI.PROJECT_CONTRIBUTOR_TASK_ACTION;
 
   const handleAction = async () => {
-    if (!user?.accessTokenAlias) {
+    if (!user?.accessTokenAlias || isSavingRef.current) {
+      return;
+    }
+
+    const hasEvidence = !!taskEvidence && Object.keys(taskEvidence).length > 0;
+    if (hasEvidence && !computedHash) {
+      toast.error("Could not process your evidence", {
+        description: "Please edit your evidence and try again.",
+      });
       return;
     }
 
     // Use pre-computed evidence hash as project_info (on-chain evidence hash).
     // Falls back to explicit projectInfo prop if no evidence provided.
     const projectInfoValue = computedHash ?? projectInfo;
+
+    // Save the evidence before the TX: this save is the only place it is
+    // stored, so a failed save stops here and no TX is built.
+    if (computedHash && taskEvidence) {
+      isSavingRef.current = true;
+      try {
+        await submitEvidence.mutateAsync({ taskHash, evidence: taskEvidence });
+      } catch (saveError) {
+        console.error("[TaskAction] Failed to save evidence:", saveError);
+        toast.error("Failed to save your evidence", {
+          description: "Please try again. Your evidence must be saved before submitting.",
+        });
+        return;
+      } finally {
+        isSavingRef.current = false;
+      }
+    }
 
     await execute({
       txType: "PROJECT_CONTRIBUTOR_TASK_ACTION",
@@ -163,13 +192,6 @@ export function TaskAction({
         project_id: projectNftPolicyId,
         project_info: projectInfoValue ?? "",
       },
-      metadata: computedHash
-        ? {
-            task_hash: taskHash,
-            evidence: JSON.stringify(taskEvidence),
-            evidence_hash: computedHash,
-          }
-        : undefined,
       onSuccess: async (txResult) => {
         console.log("[TaskAction] TX submitted:", txResult.txHash);
       },
@@ -287,9 +309,9 @@ export function TaskAction({
           <TransactionButton
             txState={state}
             onClick={handleAction}
-            disabled={!hasAccessToken}
+            disabled={!hasAccessToken || submitEvidence.isPending}
             stateText={{
-              idle: ui.buttonText,
+              idle: submitEvidence.isPending ? "Saving Evidence..." : ui.buttonText,
               fetching: "Preparing Transaction...",
               signing: "Sign in Wallet",
               submitting: "Recording on Blockchain...",

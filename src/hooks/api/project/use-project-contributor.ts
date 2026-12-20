@@ -504,7 +504,7 @@ export function useCreateCommitment() {
 }
 
 // =============================================================================
-// Submit Task Evidence (fire-and-forget after TX)
+// Submit Task Evidence (before the TX)
 // =============================================================================
 
 /** Input for submitting task evidence to the database */
@@ -514,10 +514,10 @@ export interface SubmitTaskEvidenceInput {
 }
 
 /**
- * Submit task evidence content to the database after a successful TX.
+ * Save task evidence content to the database before the TX that commits its hash.
  *
- * This is a fire-and-forget style mutation — the on-chain TX is the source of truth,
- * so DB save errors are logged but don't throw.
+ * This is the only path that stores the evidence, so a failed save throws:
+ * callers must stop and not build the TX.
  *
  * On success, invalidates the matching contributor commitment query.
  *
@@ -525,8 +525,8 @@ export interface SubmitTaskEvidenceInput {
  * ```tsx
  * const submitEvidence = useSubmitTaskEvidence();
  *
- * // After TX success:
- * submitEvidence.mutate({
+ * // Before building the TX; throws if the save fails:
+ * await submitEvidence.mutateAsync({
  *   taskHash: "abc123...",
  *   evidence: tiptapContent,
  * });
@@ -551,13 +551,16 @@ export function useSubmitTaskEvidence() {
       );
 
       if (!response.ok) {
-        const errorText = await response.text();
+        const errorText = await response.text().catch(() => "");
         console.error(
           "[useSubmitTaskEvidence] Failed to save evidence to DB:",
           errorText,
         );
-        // Don't throw — TX succeeded, evidence save is secondary
-        return;
+        const error = new Error(
+          `Failed to save task evidence: ${response.status} ${response.statusText}`,
+        );
+        (error as Error & { status?: number }).status = response.status;
+        throw error;
       }
 
       console.log("[useSubmitTaskEvidence] Evidence saved to database");

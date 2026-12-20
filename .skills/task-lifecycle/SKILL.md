@@ -57,15 +57,19 @@ The implementation lives in three layers:
 Step-by-step, when a contributor clicks "Commit to Task":
 
 ```
-1. Frontend calls POST /api/v2/tx/project/commit
-2. Gateway builds unsigned CBOR with contributor's stake locked
-3. Wallet signs the transaction
-4. Wallet submits to blockchain
-5. Frontend registers TX with POST /api/v2/tx/register
-6. SSE stream or polling watches for confirmation
-7. Gateway updates database ~30s after on-chain confirmation
-8. UI receives "updated" state and refreshes
+1. Frontend saves the evidence: POST /project/contributor/commitment/submit
+   (the commitment is a DRAFT until the transaction lands)
+2. Frontend calls POST /api/v2/tx/project/commit
+3. Gateway builds unsigned CBOR with contributor's stake locked
+4. Wallet signs the transaction
+5. Wallet submits to blockchain
+6. Frontend registers TX with POST /api/v2/tx/register
+7. SSE stream or polling watches for confirmation
+8. Gateway updates database ~30s after on-chain confirmation
+9. UI receives "updated" state and refreshes
 ```
+
+If the transaction fails or expires, the DRAFT stays behind. The task page does not treat it as a commitment: it pre-fills the commit editor with the draft's evidence.
 
 **Key insight**: `confirmed` means on-chain, but `updated` means the DB synced. Always wait for `updated` before refetching data.
 

@@ -15,6 +15,7 @@ import {
   txWatcherStore,
   __test_only__handlePollingTerminal,
   __test_only__handleTerminal,
+  isTaskCommitPending,
   type TxToastConfig,
   type WatchedTransaction,
 } from "./tx-watcher-store";
@@ -151,6 +152,37 @@ describe("tx-watcher-store", () => {
       assert.ok(entry);
       assert.equal(entry.recoveryContext, undefined);
       txWatcherStore.getState().clearAll();
+    });
+  });
+
+  describe("isTaskCommitPending", () => {
+    it("is true while a task commit for the task hash is watched", () => {
+      injectEntry("tx-commit", PROJECT_RECOVERY);
+      assert.equal(isTaskCommitPending(get().transactions, "t1"), true);
+    });
+
+    it("is false once that commit is terminal", () => {
+      injectEntry("tx-commit", PROJECT_RECOVERY);
+      const entry = getEntry("tx-commit")!;
+      const next = new Map(get().transactions);
+      next.set("tx-commit", { ...entry, isTerminal: true });
+      set({ transactions: next });
+      assert.equal(isTaskCommitPending(get().transactions, "t1"), false);
+    });
+
+    it("is false for another task hash or a commit without recovery context", () => {
+      injectEntry("tx-commit", PROJECT_RECOVERY);
+      injectEntry("tx-bare", undefined);
+      assert.equal(isTaskCommitPending(get().transactions, "t2"), false);
+      const bareOnly = new Map([["tx-bare", getEntry("tx-bare")!]]);
+      assert.equal(isTaskCommitPending(bareOnly, "t1"), false);
+    });
+
+    it("ignores other transaction types for the same task", () => {
+      injectEntry("tx-action", PROJECT_RECOVERY);
+      const entry = getEntry("tx-action")!;
+      const next = new Map([["tx-action", { ...entry, txType: "PROJECT_CONTRIBUTOR_TASK_ACTION" }]]);
+      assert.equal(isTaskCommitPending(next, "t1"), false);
     });
   });
 

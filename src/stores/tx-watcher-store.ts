@@ -157,6 +157,29 @@ interface TxWatcherActions {
 
 export type TxWatcherStore = TxWatcherState & TxWatcherActions;
 
+/**
+ * Whether this tab is still watching a task commit for `taskHash`. While it
+ * is, the gateway reports the evidence saved before submit as a DRAFT, the
+ * same as after a failed submit; only the watcher tells the two apart. The
+ * watcher lives in memory, so a reload forgets the transaction.
+ */
+export function isTaskCommitPending(
+  transactions: ReadonlyMap<string, WatchedTransaction>,
+  taskHash: string,
+): boolean {
+  for (const tx of transactions.values()) {
+    if (
+      !tx.isTerminal &&
+      tx.txType === "PROJECT_CONTRIBUTOR_TASK_COMMIT" &&
+      tx.recoveryContext?.kind === "project_contributor" &&
+      tx.recoveryContext.taskHash === taskHash
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // =============================================================================
 // Internal Helpers
 // =============================================================================

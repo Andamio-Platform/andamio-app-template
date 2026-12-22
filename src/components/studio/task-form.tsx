@@ -218,7 +218,7 @@ export function TaskForm({
                     setExpirationTime(date ? date.getTime().toString() : "")
                   }
                   disabled={(date) => date < new Date()}
-                  initialFocus
+                  autoFocus
                 />
               </PopoverContent>
             </Popover>

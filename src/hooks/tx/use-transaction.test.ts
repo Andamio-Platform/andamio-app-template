@@ -9,15 +9,15 @@
  * 2. The shouldRegister gate — derived from `getTransactionUI(txType)` flags.
  *    A txType where both `requiresDBUpdate` and `requiresOnChainConfirmation`
  *    are false must skip both register paths (mirrors the gate at
- *    `use-transaction.ts:287`).
+ *    `shouldRegister` gate in `execute`).
  * 3. The register-throws call-site contract — what gets persisted into
  *    `pendingTxRegistrations` when registration retries are exhausted. We
- *    feed the same v2-shape payload `use-transaction.ts:299` constructs into
+ *    feed the same v2-shape payload `execute`'s register-throws branch constructs into
  *    `pendingTxRegistrations.add` and assert the persisted entry round-trips
- *    with `frontendTxType`, `recoveryContext`, `metadata`, and an auto-attached
+ *    with `frontendTxType`, `recoveryContext`, and an auto-attached
  *    `schemaVersion`.
  *
- * @see src/hooks/tx/use-transaction.ts (lines 287-327)
+ * @see src/hooks/tx/use-transaction.ts (`execute`, step 5: register with gateway)
  */
 
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
@@ -145,7 +145,7 @@ describe("useTransaction (unit-testable seams)", () => {
     });
   });
 
-  describe("shouldRegister gate (use-transaction.ts:268)", () => {
+  describe("shouldRegister gate (use-transaction execute)", () => {
     it("derives shouldRegister=true for TXs with requiresDBUpdate (e.g., PROJECT_CONTRIBUTOR_TASK_COMMIT)", () => {
       const ui = getTransactionUI("PROJECT_CONTRIBUTOR_TASK_COMMIT");
       const shouldRegister = ui.requiresDBUpdate || !!ui.requiresOnChainConfirmation;
@@ -163,7 +163,7 @@ describe("useTransaction (unit-testable seams)", () => {
     // currently has both flags falsy — every production TX requires either a DB
     // update or on-chain tracking. If a future TX type opts into "no tracking
     // at all", the gate must short-circuit so neither registerTransaction nor
-    // txWatcherStore.register fires (use-transaction.ts:268+301). This test
+    // txWatcherStore.register fires (the `shouldRegister` gate in `execute`). This test
     // pins the formula so a refactor can't silently flip the precedence.
     it("shouldRegister=false when both requiresDBUpdate and requiresOnChainConfirmation are falsy", () => {
       const ui = { requiresDBUpdate: false, requiresOnChainConfirmation: false };
@@ -180,7 +180,7 @@ describe("useTransaction (unit-testable seams)", () => {
     });
   });
 
-  describe("register-throws call-site contract (use-transaction.ts:280-294)", () => {
+  describe("register-throws call-site contract (use-transaction execute)", () => {
     beforeEach(() => {
       installFakeStorage();
     });
@@ -189,13 +189,12 @@ describe("useTransaction (unit-testable seams)", () => {
       uninstallFakeStorage();
     });
 
-    it("the v2-shape payload use-transaction passes to pendingTxRegistrations.add round-trips with frontendTxType, recoveryContext, metadata, and an auto-attached schemaVersion", () => {
+    it("the v2-shape payload use-transaction passes to pendingTxRegistrations.add round-trips with frontendTxType, recoveryContext, and an auto-attached schemaVersion", () => {
       // Mirror the exact `pendingTxRegistrations.add({...})` arguments from
-      // use-transaction.ts:299-305 in the register-throws path.
+      // `execute`'s register-throws path in use-transaction.ts.
       const txHash = "0xfailtx";
       const gatewayTxType = "project_join";
       const frontendTxType = "PROJECT_CONTRIBUTOR_TASK_COMMIT" as const;
-      const metadata = { courseTitle: "Course X" };
       const recoveryContext: TxRecoveryContext = {
         kind: "project_contributor",
         projectId: "p1",
@@ -206,7 +205,6 @@ describe("useTransaction (unit-testable seams)", () => {
         txHash,
         gatewayTxType,
         frontendTxType,
-        metadata,
         recoveryContext,
       });
 
@@ -218,7 +216,6 @@ describe("useTransaction (unit-testable seams)", () => {
       assert.equal(entry.txHash, txHash);
       assert.equal(entry.gatewayTxType, gatewayTxType);
       assert.equal(entry.frontendTxType, frontendTxType);
-      assert.deepEqual(entry.metadata, metadata);
       assert.deepEqual(entry.recoveryContext, recoveryContext);
       assert.equal(typeof entry.createdAt, "number");
     });

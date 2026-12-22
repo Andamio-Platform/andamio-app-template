@@ -271,11 +271,6 @@ export function AssignmentCommitment({
         course_id: courseId,
         assignment_info: evidenceHashToSubmit,
       },
-      metadata: {
-        slt_hash: sltHash,
-        course_module_code: moduleCode,
-        evidence_hash: evidenceHashToSubmit,
-      },
       onSuccess: () => {
         setHasUnsavedChanges(false);
       },
@@ -573,12 +568,6 @@ export function AssignmentCommitment({
                                 course_id: courseId,
                                 slt_hash: sltHash,
                                 assignment_info: hash,
-                              },
-                              metadata: {
-                                slt_hash: sltHash,
-                                course_module_code: moduleCode,
-                                evidence: JSON.stringify(evidenceContent),
-                                evidence_hash: hash,
                               },
                               recoveryContext: {
                                 kind: "course_assignment",

@@ -38,6 +38,7 @@ import { AndamioText } from "~/components/andamio/andamio-text";
 import { AndamioHeading } from "~/components/andamio/andamio-heading";
 import { PendingProjectBanner } from "~/components/studio/pending-project-banner";
 import { pendingProject } from "~/lib/pending-project";
+import { registerOrUpdate } from "~/lib/register-or-update";
 import { useStudioContext } from "./studio-context";
 
 // =============================================================================
@@ -304,29 +305,11 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
           ) {
             hasRegisteredRef.current = true;
 
-            let registrationSucceeded = false;
-            try {
-              await registerCourse.mutateAsync({
-                courseId: metadata.policyId,
-                title: metadata.title,
-              });
-              registrationSucceeded = true;
-            } catch (err) {
-              const error = err as Error & { status?: number };
-              if (error.status === 409) {
-                try {
-                  await updateCourse.mutateAsync({
-                    courseId: metadata.policyId,
-                    data: { title: metadata.title },
-                  });
-                  registrationSucceeded = true;
-                } catch (updateErr) {
-                  console.error("[CreateCourse] Update failed:", updateErr);
-                }
-              } else {
-                console.error("[CreateCourse] Registration failed:", err);
-              }
-            }
+            const registrationSucceeded = await registerOrUpdate(
+              () => registerCourse.mutateAsync({ courseId: metadata.policyId, title: metadata.title }),
+              () => updateCourse.mutateAsync({ courseId: metadata.policyId, data: { title: metadata.title } }),
+              "[CreateCourse]",
+            );
 
             await invalidateTeacherCourses();
 
@@ -340,7 +323,11 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
               });
             } else {
               toast.warning("Course Created (Registration Pending)", {
-                description: "Course is on-chain. It may take a moment to appear.",
+                description: "Course is on-chain. Open it to finish registration.",
+                action: {
+                  label: "Open Course",
+                  onClick: () => router.push(`/studio/course/${metadata.policyId}`),
+                },
               });
             }
 
@@ -407,9 +394,6 @@ function CreateCoursePanel({ onCancel, onCourseCreated }: CreateCoursePanelProps
         alias: user.accessTokenAlias,
         teachers: [user.accessTokenAlias],
         initiator_data: initiatorData,
-      },
-      metadata: {
-        title: title.trim(),
       },
       onSuccess: async (txResult) => {
         const courseId = txResult.apiResponse?.course_id as string | undefined;

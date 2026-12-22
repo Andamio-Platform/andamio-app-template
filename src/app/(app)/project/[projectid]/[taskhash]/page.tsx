@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback } from "react";
+import { useStore } from "zustand";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
@@ -22,7 +23,7 @@ import {
   AndamioText,
 } from "~/components/andamio";
 import { ContentDisplay } from "~/components/content-display";
-import { ContentEditor, ContentViewer } from "~/components/editor";
+import { ContentEditor } from "~/components/editor";
 import { PendingIcon, TokenIcon, TeacherIcon, EditIcon, SuccessIcon, ContributorIcon, CredentialIcon, AlertIcon, OnChainIcon, RefreshIcon, CourseIcon, LockedIcon } from "~/components/icons";
 import type { JSONContent } from "@tiptap/core";
 import { computeAssignmentInfoHash } from "@andamio/core/hashing";
@@ -34,6 +35,9 @@ import { useProjectTask, useProject, useProjectTasks, projectKeys } from "~/hook
 import { useContributorCommitment, useContributorCommitments, projectContributorKeys } from "~/hooks/api/project/use-project-contributor";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isTaskCommitPending, txWatcherStore } from "~/stores/tx-watcher-store";
+import { pendingTxRegistrations } from "~/lib/pending-tx-registrations";
+import { selectTaskCommitments } from "~/lib/task-commitment";
 import { getTransactionExplorerUrl } from "~/lib/constants";
 import { useStudentCompletionsForPrereqs } from "~/hooks/api/course/use-student-completions-for-prereqs";
 import { checkProjectEligibility } from "~/lib/project-eligibility";
@@ -105,12 +109,13 @@ export default function TaskDetailPage() {
   }, [allTasks, project?.submissions]);
 
   // Prerequisite eligibility (same pattern as project detail page)
+  const projectPrerequisites = project?.prerequisites;
   const prereqCourseIds = useMemo(() => {
-    if (!project?.prerequisites) return [];
-    return project.prerequisites
+    if (!projectPrerequisites) return [];
+    return projectPrerequisites
       .map((p) => p.courseId)
       .filter((id): id is string => !!id);
-  }, [project?.prerequisites]);
+  }, [projectPrerequisites]);
 
   const { completions: prereqCompletions, isLoading: isEligibilityLoading } =
     useStudentCompletionsForPrereqs(prereqCourseIds);
@@ -147,27 +152,34 @@ export default function TaskDetailPage() {
     (c) => c.commitmentStatus !== "DRAFT"
   ).length === 0;
 
-  // Previous ACCEPTED task hash — used to pass previous_task_hash in TX metadata
-  // so the gateway can transition the previous commitment to REWARDED.
-  const previousAcceptedTaskHash = useMemo(() => {
-    return allMyCommitments.find(
-      (c) => c.commitmentStatus === "ACCEPTED" && c.taskHash !== taskHash
-    )?.taskHash;
-  }, [allMyCommitments, taskHash]);
+  // An ACCEPTED commitment on another task means this commit also claims its
+  // rewards.
+  const willClaimRewards = useMemo(
+    () =>
+      allMyCommitments.some(
+        (c) => c.commitmentStatus === "ACCEPTED" && c.taskHash !== taskHash,
+      ),
+    [allMyCommitments, taskHash],
+  );
 
-  const willClaimRewards = !!previousAcceptedTaskHash;
+  // The detail endpoint misses some commitments (chain-only, REFUSED), so the
+  // list is the fallback; a DRAFT (evidence saved before a commit TX that did
+  // not land) is kept apart so the commit flow stays available and its
+  // evidence pre-fills the editor. See selectTaskCommitments.
+  const { verifiedCommitment, listFallback, draftCommitment } =
+    selectTaskCommitments(commitment, allMyCommitments, taskHash);
 
-  // Fallback: when the commitment detail endpoint returns 404 (chain-only
-  // commitments, REFUSED state, or other cases where the single-get endpoint
-  // misses data), detect ANY matching commitment from the list endpoint.
-  // This prevents the UI from showing TaskCommit (which fails with STATE_ERROR
-  // since the UTxO is already consumed on-chain) instead of the correct
-  // status-specific UI (TaskAction for REFUSED/COMMITTED, etc.).
-  const listFallback = !commitment
-    ? allMyCommitments.find(c => c.taskHash === taskHash) ?? null
-    : null;
+  // A commit still in flight: its saved evidence reads as a DRAFT, so the
+  // commit button stays hidden until the transaction settles. Pending
+  // registrations live in localStorage, read only when a draft exists.
+  const pendingRegistrations = draftCommitment
+    ? pendingTxRegistrations.getFresh()
+    : [];
+  const isCommitPending = useStore(txWatcherStore, (state) =>
+    isTaskCommitPending(state.transactions, taskHash, pendingRegistrations),
+  );
 
-  const isTaskAccepted = commitment?.commitmentStatus === "ACCEPTED";
+  const isTaskAccepted = verifiedCommitment?.commitmentStatus === "ACCEPTED";
 
   // Derive accepted task reward from project tasks
   const acceptedTaskReward = useMemo(() => {
@@ -187,22 +199,26 @@ export default function TaskDetailPage() {
   // with the on-chain evidence hash. Prevents accidental resubmission when
   // the contributor hasn't actually updated their evidence.
   const evidenceUnchanged = useMemo(() => {
-    const activeEvidence = evidence ?? (commitment?.evidence as JSONContent | undefined)
+    const activeEvidence = evidence ?? (verifiedCommitment?.evidence as JSONContent | undefined)
       ?? (listFallback?.evidence as JSONContent | undefined);
     if (!activeEvidence || Object.keys(activeEvidence).length === 0) return false;
-    const onChainHash = commitment?.taskEvidenceHash ?? listFallback?.taskEvidenceHash;
+    const onChainHash = verifiedCommitment?.taskEvidenceHash ?? listFallback?.taskEvidenceHash;
     if (!onChainHash) return false;
     try {
       return computeAssignmentInfoHash(activeEvidence) === onChainHash;
     } catch {
       return false;
     }
-  }, [evidence, commitment?.evidence, commitment?.taskEvidenceHash, listFallback?.evidence, listFallback?.taskEvidenceHash]);
+  }, [evidence, verifiedCommitment?.evidence, verifiedCommitment?.taskEvidenceHash, listFallback?.evidence, listFallback?.taskEvidenceHash]);
 
-  // Clear stale pending TX hash when commitment status transitions
-  useEffect(() => {
+  // Clear stale pending TX hash when commitment status transitions. Adjusted
+  // during render, not in an effect, so the stale hash never paints.
+  const commitmentStatusNow = commitment?.commitmentStatus;
+  const [lastCommitmentStatus, setLastCommitmentStatus] = useState(commitmentStatusNow);
+  if (lastCommitmentStatus !== commitmentStatusNow) {
+    setLastCommitmentStatus(commitmentStatusNow);
     setPendingActionTxHash(null);
-  }, [commitment?.commitmentStatus]);
+  }
 
   // Refresh all data: invalidate React Query caches (parallel)
   // Must invalidate ALL contributor keys so sibling pages (contributor, project detail)
@@ -243,7 +259,7 @@ export default function TaskDetailPage() {
 
   // Unified reference: the commitment detail, or list-endpoint fallback.
   // Used throughout the JSX for data access (evidence, submissionTx, etc.).
-  const activeCommitment = commitment ?? listFallback;
+  const activeCommitment = verifiedCommitment ?? listFallback;
   const commitmentStatus = activeCommitment?.commitmentStatus ?? null;
 
   // Pre-assignment gate: check if task is reserved for a specific contributor
@@ -474,7 +490,6 @@ export default function TaskDetailPage() {
                     <ProjectCredentialClaim
                       projectNftPolicyId={projectId}
                       contributorStateId={contributorStateId}
-                      taskHash={taskHash}
                       projectTitle={project?.title || undefined}
                       pendingRewardLovelace={acceptedTaskReward}
                       onSuccess={async () => {
@@ -506,50 +521,6 @@ export default function TaskDetailPage() {
                   </AndamioButton>
                 </>
               )}
-            </div>
-          ) : commitmentStatus === "DRAFT" ? (
-            /* ── DRAFT — Evidence saved, nothing on chain yet ─── */
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <AndamioText as="span" variant="small" className="font-medium">Status</AndamioText>
-                <AndamioBadge variant="outline">
-                  Not on chain yet
-                </AndamioBadge>
-              </div>
-
-              <AndamioSeparator />
-              <div>
-                <AndamioText variant="small" className="font-medium mb-2">Saved Evidence</AndamioText>
-                <div className="min-h-[100px] border rounded-lg bg-muted/20 p-4">
-                  {activeCommitment?.evidence ? (
-                    <ContentViewer content={activeCommitment.evidence} />
-                  ) : (
-                    <AndamioText variant="small" className="text-muted-foreground italic">
-                      No evidence recorded
-                    </AndamioText>
-                  )}
-                </div>
-              </div>
-
-              <AndamioText variant="small" className="text-muted-foreground">
-                Your evidence is saved but not submitted on chain yet. If you just
-                signed the transaction, this updates once it confirms, which usually
-                takes a few minutes.
-              </AndamioText>
-
-              <AndamioButton
-                variant="outline"
-                size="sm"
-                onClick={async () => {
-                  await refreshData();
-                  toast.info("Data refreshed", {
-                    description: "Check back in a few seconds if the transaction hasn't confirmed yet.",
-                  });
-                }}
-              >
-                <RefreshIcon className="h-4 w-4 mr-2" />
-                Refresh Status
-              </AndamioButton>
             </div>
           ) : commitmentStatus === "DENIED" ? (
             /* ── DENIED — Terminal state, no resubmit ── */
@@ -858,6 +829,10 @@ export default function TaskDetailPage() {
                 <AndamioText variant="muted">
                   Complete your submission below
                 </AndamioText>
+              ) : isCommitPending ? (
+                <AndamioText variant="muted">
+                  Your commitment is being confirmed on chain
+                </AndamioText>
               ) : (
                 <>
                   <AndamioText variant="muted" className="mb-4">
@@ -865,7 +840,20 @@ export default function TaskDetailPage() {
                   </AndamioText>
                   <AndamioButton
                     variant="outline"
-                    onClick={() => setIsEditingEvidence(true)}
+                    onClick={() => {
+                      // A saved draft (a failed or expired submit) pre-fills
+                      // the editor, so the contributor does not retype it.
+                      const draftEvidence = draftCommitment?.evidence;
+                      if (
+                        !evidence &&
+                        draftEvidence &&
+                        typeof draftEvidence === "object" &&
+                        !Array.isArray(draftEvidence)
+                      ) {
+                        setEvidence(draftEvidence);
+                      }
+                      setIsEditingEvidence(true);
+                    }}
                     className="cursor-pointer"
                   >
                     <EditIcon className="h-4 w-4 mr-2" />
@@ -914,7 +902,6 @@ export default function TaskDetailPage() {
               taskStatus={task.taskStatus}
               isFirstCommit={isFirstCommit}
               willClaimRewards={willClaimRewards}
-              previousAcceptedTaskHash={previousAcceptedTaskHash}
               onSuccess={async () => {
                 // Await cache refresh BEFORE clearing editing state.
                 // If we clear isEditingEvidence first, React re-renders

@@ -52,12 +52,6 @@ export interface ProjectCredentialClaimProps {
   projectTitle?: string;
 
   /**
-   * Task hash for the commitment being claimed. Passed as TX registration
-   * metadata so the gateway can reliably transition the commitment to REWARDED.
-   */
-  taskHash: string;
-
-  /**
    * Pending reward amount in lovelace. When provided, the component
    * shows "Leave Project & Claim Rewards" messaging instead of the
    * default "Claim Project Credentials" messaging.
@@ -89,7 +83,6 @@ export interface ProjectCredentialClaimProps {
 export function ProjectCredentialClaim({
   projectNftPolicyId,
   contributorStateId,
-  taskHash,
   projectTitle,
   pendingRewardLovelace,
   onSuccess,
@@ -139,9 +132,6 @@ export function ProjectCredentialClaim({
         alias: user.accessTokenAlias,
         project_id: projectNftPolicyId,
         contributor_state_id: contributorStateId,
-      },
-      metadata: {
-        task_hash: taskHash,
       },
       onSuccess: async (txResult) => {
         console.log("[ProjectCredentialClaim] TX submitted successfully!", txResult);

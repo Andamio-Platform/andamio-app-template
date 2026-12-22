@@ -214,12 +214,6 @@ export function AssignmentUpdate({
         ...txParams,
         ...sideEffectParams,
       },
-      metadata: {
-        slt_hash: sltHash ?? "",
-        course_module_code: moduleCode,
-        evidence: JSON.stringify(evidence),
-        evidence_hash: hash,
-      },
       onSuccess: (txResult) => {
         console.log("[AssignmentUpdate] TX submitted successfully!", txResult);
       },

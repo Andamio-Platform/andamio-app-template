@@ -14,7 +14,6 @@ export type RegisterFn = (
   txHash: string,
   gatewayTxType: string,
   jwt: string,
-  metadata?: Record<string, string>,
   diagnosticTag?: string,
 ) => Promise<void>;
 
@@ -112,7 +111,6 @@ export async function runPendingTxRecovery(
         entry.txHash,
         entry.gatewayTxType,
         jwt,
-        entry.metadata,
         "tx-register-recovery-failure",
       );
 

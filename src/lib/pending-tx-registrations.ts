@@ -39,7 +39,6 @@ export interface PendingTxRegistration {
   gatewayTxType: string;
   /** Frontend TransactionType (e.g., "PROJECT_CONTRIBUTOR_TASK_COMMIT"); used for getTransactionUI() lookup on recovery */
   frontendTxType: TransactionType;
-  metadata?: Record<string, string>;
   recoveryContext?: TxRecoveryContext;
   /** Date.now() timestamp */
   createdAt: number;
@@ -106,6 +105,12 @@ function writeAll(entries: PendingTxRegistration[]): void {
 export const pendingTxRegistrations = {
   /** Get all pending registrations (safe for SSR, corrupted data, quota errors) */
   getAll: (): PendingTxRegistration[] => readAll(),
+
+  /** Get pending registrations younger than the TTL (expired ones are not in flight) */
+  getFresh: (): PendingTxRegistration[] => {
+    const cutoff = Date.now() - TTL_MS;
+    return readAll().filter((e) => e.createdAt > cutoff);
+  },
 
   /** Add a failed registration for later recovery */
   add: (entry: Omit<PendingTxRegistration, "createdAt" | "schemaVersion">): void => {

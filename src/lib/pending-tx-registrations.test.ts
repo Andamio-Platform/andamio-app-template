@@ -90,7 +90,6 @@ describe("pending-tx-registrations", () => {
         txHash: "0xnewtx",
         gatewayTxType: "project_join",
         frontendTxType: "PROJECT_CONTRIBUTOR_TASK_COMMIT",
-        metadata: { courseTitle: "Course X" },
         recoveryContext: {
           kind: "project_contributor",
           projectId: "p1",
@@ -105,13 +104,30 @@ describe("pending-tx-registrations", () => {
       assert.equal(entry.txHash, "0xnewtx");
       assert.equal(entry.gatewayTxType, "project_join");
       assert.equal(entry.frontendTxType, "PROJECT_CONTRIBUTOR_TASK_COMMIT");
-      assert.deepEqual(entry.metadata, { courseTitle: "Course X" });
       assert.deepEqual(entry.recoveryContext, {
         kind: "project_contributor",
         projectId: "p1",
         taskHash: "t1",
       });
       assert.equal(typeof entry.createdAt, "number");
+    });
+
+    it("v2 entry stored with a metadata key (written before metadata was dropped) still loads", () => {
+      const storedEntry = {
+        schemaVersion: 2,
+        txHash: "0xoldtx",
+        gatewayTxType: "project_join",
+        frontendTxType: "PROJECT_CONTRIBUTOR_TASK_COMMIT",
+        metadata: { courseTitle: "Course X" },
+        createdAt: Date.now(),
+      };
+      fakeStorage.setItem(STORAGE_KEY, JSON.stringify([storedEntry]));
+
+      const all = pendingTxRegistrations.getAll();
+
+      assert.equal(all.length, 1);
+      assert.equal(all[0]!.txHash, "0xoldtx");
+      assert.equal(warnSpy.mock.callCount(), 0);
     });
 
     it("isWellFormed rejects entries missing each required field, and entries with unknown frontendTxType", () => {
@@ -174,6 +190,21 @@ describe("pending-tx-registrations", () => {
       fakeStorage.setItem(STORAGE_KEY, "{not json");
       const result = pendingTxRegistrations.getAll();
       assert.deepEqual(result, []);
+    });
+  });
+
+  describe("getFresh", () => {
+    it("leaves out entries older than the 2h TTL without writing storage", () => {
+      const now = Date.now();
+      const TTL_MS = 2 * 60 * 60 * 1000;
+      const stale = { ...V2_ENTRY_BASE, txHash: "0xstale", createdAt: now - TTL_MS - 1 };
+      const fresh = { ...V2_ENTRY_BASE, txHash: "0xfresh", createdAt: now - 1_000 };
+      fakeStorage.setItem(STORAGE_KEY, JSON.stringify([stale, fresh]));
+
+      const result = pendingTxRegistrations.getFresh();
+
+      assert.deepEqual(result.map((e) => e.txHash), ["0xfresh"]);
+      assert.equal(pendingTxRegistrations.getAll().length, 2);
     });
   });
 

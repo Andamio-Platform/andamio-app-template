@@ -62,12 +62,15 @@ export interface TxStatus {
 export interface TxRegisterRequest {
   tx_hash: string;
   tx_type: string;
-  metadata?: Record<string, string>;
 }
 
 // =============================================================================
 // Registration Helper
 // =============================================================================
+
+const REGISTER_TIMEOUT_MS = 15_000;
+const REGISTER_MAX_RETRIES = 3;
+const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 
 /**
  * Register a transaction with the gateway after wallet submission
@@ -75,17 +78,12 @@ export interface TxRegisterRequest {
  * @param txHash - Transaction hash from wallet.submitTx()
  * @param txType - Transaction type (e.g., "access_token_mint")
  * @param jwt - Authentication JWT
- * @param metadata - Optional off-chain metadata (e.g., course title)
+ * @param diagnosticTag - Tag for the failure diagnostic log line
  */
-const REGISTER_TIMEOUT_MS = 15_000;
-const REGISTER_MAX_RETRIES = 3;
-const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
-
 export async function registerTransaction(
   txHash: string,
   txType: string,
   jwt?: string | null,
-  metadata?: Record<string, string>,
   diagnosticTag = "tx-register-failure",
 ): Promise<void> {
   const headers: Record<string, string> = {
@@ -98,7 +96,6 @@ export async function registerTransaction(
   const body = JSON.stringify({
     tx_hash: txHash,
     tx_type: txType,
-    metadata,
   } satisfies TxRegisterRequest);
 
   // Diagnostic: track whether any fetch was dispatched. If still false after all

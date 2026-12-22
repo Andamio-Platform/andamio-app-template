@@ -39,6 +39,7 @@ import type {
   TxCompleteEvent,
 } from "~/types/tx-stream";
 import type { TxRecoveryContext } from "~/types/tx-recovery";
+import type { PendingTxRegistration } from "~/lib/pending-tx-registrations";
 import { parseSSEChunk } from "~/lib/sse-parser";
 import { readSSEUntilIdle } from "~/lib/sse-idle-reader";
 import { pollUntilTerminal, BUDGET_404_REASON } from "~/lib/tx-polling-fallback";
@@ -156,6 +157,52 @@ interface TxWatcherActions {
 }
 
 export type TxWatcherStore = TxWatcherState & TxWatcherActions;
+
+/**
+ * Whether a transaction is a contributor task commit. Narrows the recovery
+ * context so callers can read its `taskHash`.
+ */
+export function isTaskCommitTx(
+  txType: string,
+  recoveryContext: TxRecoveryContext | undefined,
+): recoveryContext is Extract<TxRecoveryContext, { kind: "project_contributor" }> {
+  return (
+    txType === "PROJECT_CONTRIBUTOR_TASK_COMMIT" &&
+    recoveryContext?.kind === "project_contributor"
+  );
+}
+
+/**
+ * Whether a task commit for `taskHash` is still in flight. While it is, the
+ * gateway reports the evidence saved before submit as a DRAFT, the same as
+ * after a failed submit; only the client tells the two apart.
+ *
+ * Two places hold an in-flight commit: this tab's watcher, until the
+ * transaction settles, and `pendingRegistrations` (stored in localStorage),
+ * when registering the transaction with the gateway failed and waits for
+ * recovery. The watcher lives in memory, so after a reload, or in another tab,
+ * a commit that registered fine is no longer seen.
+ */
+export function isTaskCommitPending(
+  transactions: ReadonlyMap<string, WatchedTransaction>,
+  taskHash: string,
+  pendingRegistrations: readonly PendingTxRegistration[] = [],
+): boolean {
+  for (const tx of transactions.values()) {
+    if (
+      !tx.isTerminal &&
+      isTaskCommitTx(tx.txType, tx.recoveryContext) &&
+      tx.recoveryContext.taskHash === taskHash
+    ) {
+      return true;
+    }
+  }
+  return pendingRegistrations.some(
+    (entry) =>
+      isTaskCommitTx(entry.frontendTxType, entry.recoveryContext) &&
+      entry.recoveryContext.taskHash === taskHash,
+  );
+}
 
 // =============================================================================
 // Internal Helpers

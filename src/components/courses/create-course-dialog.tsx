@@ -24,6 +24,7 @@ import {
 import { TransactionButton } from "~/components/tx/transaction-button";
 import { TransactionStatus } from "~/components/tx/transaction-status";
 import { parseTxErrorMessage } from "~/lib/tx-error-messages";
+import { registerOrUpdate } from "~/lib/register-or-update";
 import { AndamioText } from "~/components/andamio/andamio-text";
 import {
   AddIcon,
@@ -107,35 +108,12 @@ export function CreateCourseDialog({ defaultOpen = false }: CreateCourseDialogPr
         ) {
           hasRegisteredRef.current = true;
 
-          // Register course in DB using hooks
-          let registrationSucceeded = false;
-          try {
-            console.log("[CreateCourse] Registering course with DB...", metadata);
-            await registerCourse.mutateAsync({
-              courseId: metadata.policyId,
-              title: metadata.title,
-            });
-            console.log("[CreateCourse] Course registered successfully!");
-            registrationSucceeded = true;
-          } catch (err) {
-            // Check if it's a 409 conflict (course already exists from indexer)
-            const error = err as Error & { status?: number };
-            if (error.status === 409) {
-              console.log("[CreateCourse] Course exists, updating with title...");
-              try {
-                await updateCourse.mutateAsync({
-                  courseId: metadata.policyId,
-                  data: { title: metadata.title },
-                });
-                console.log("[CreateCourse] Course title updated successfully!");
-                registrationSucceeded = true;
-              } catch (updateErr) {
-                console.error("[CreateCourse] Update failed:", updateErr);
-              }
-            } else {
-              console.error("[CreateCourse] Registration failed:", err);
-            }
-          }
+          // Register course in DB, or update its title if it already exists
+          const registrationSucceeded = await registerOrUpdate(
+            () => registerCourse.mutateAsync({ courseId: metadata.policyId, title: metadata.title }),
+            () => updateCourse.mutateAsync({ courseId: metadata.policyId, data: { title: metadata.title } }),
+            "[CreateCourse]",
+          );
 
           // Invalidate cache so course appears in list
           await invalidateTeacherCourses();
@@ -157,14 +135,10 @@ export function CreateCourseDialog({ defaultOpen = false }: CreateCourseDialogPr
             });
           } else {
             toast.warning("Course Created (Registration Pending)", {
-              description: "Course is on-chain. It may take a moment to appear.",
+              description: "Course is on-chain. Open it to finish registration.",
               action: {
-                label: "View On-Chain",
-                onClick: () =>
-                  window.open(
-                    `https://preprod.cardanoscan.io/token/${courseId}`,
-                    "_blank"
-                  ),
+                label: "Open Course",
+                onClick: () => router.push(`/studio/course/${courseId}`),
               },
             });
           }
@@ -231,9 +205,6 @@ export function CreateCourseDialog({ defaultOpen = false }: CreateCourseDialogPr
         alias: user.accessTokenAlias,
         teachers: [user.accessTokenAlias],
         initiator_data: initiatorData,
-      },
-      metadata: {
-        title: title.trim(),
       },
       onSuccess: async (txResult) => {
         const courseId = txResult.apiResponse?.course_id as string | undefined;

@@ -45,7 +45,7 @@
 import { useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAndamioAuth } from "~/hooks/auth/use-andamio-auth";
-import type { JSONContent } from "@tiptap/core";
+import { submitTaskEvidence, type SubmitTaskEvidenceInput } from "~/lib/task-commitment";
 import type {
   ContributorProjectsResponse as ApiContributorProjectsResponse,
   ContributorCommitmentsResponse as ApiContributorCommitmentsResponse,
@@ -504,20 +504,16 @@ export function useCreateCommitment() {
 }
 
 // =============================================================================
-// Submit Task Evidence (fire-and-forget after TX)
+// Submit Task Evidence (before the TX)
 // =============================================================================
 
-/** Input for submitting task evidence to the database */
-export interface SubmitTaskEvidenceInput {
-  taskHash: string;
-  evidence: JSONContent;
-}
+export type { SubmitTaskEvidenceInput };
 
 /**
- * Submit task evidence content to the database after a successful TX.
+ * Save task evidence content to the database before the TX that commits its hash.
  *
- * This is a fire-and-forget style mutation — the on-chain TX is the source of truth,
- * so DB save errors are logged but don't throw.
+ * This is the only path that stores the evidence, so a failed save throws:
+ * callers must stop and not build the TX.
  *
  * On success, invalidates the matching contributor commitment query.
  *
@@ -525,8 +521,8 @@ export interface SubmitTaskEvidenceInput {
  * ```tsx
  * const submitEvidence = useSubmitTaskEvidence();
  *
- * // After TX success:
- * submitEvidence.mutate({
+ * // Before building the TX; throws if the save fails:
+ * await submitEvidence.mutateAsync({
  *   taskHash: "abc123...",
  *   evidence: tiptapContent,
  * });
@@ -537,31 +533,8 @@ export function useSubmitTaskEvidence() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: SubmitTaskEvidenceInput): Promise<void> => {
-      const response = await authenticatedFetch(
-        `${GATEWAY_API_BASE}/project/contributor/commitment/submit`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            task_hash: input.taskHash,
-            evidence: input.evidence,
-          }),
-        },
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(
-          "[useSubmitTaskEvidence] Failed to save evidence to DB:",
-          errorText,
-        );
-        // Don't throw — TX succeeded, evidence save is secondary
-        return;
-      }
-
-      console.log("[useSubmitTaskEvidence] Evidence saved to database");
-    },
+    mutationFn: (input: SubmitTaskEvidenceInput): Promise<void> =>
+      submitTaskEvidence(authenticatedFetch, input),
     onSuccess: (_data, variables) => {
       // Invalidate contributor commitments to refetch with new evidence
       void queryClient.invalidateQueries({

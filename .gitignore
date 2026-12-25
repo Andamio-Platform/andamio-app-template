@@ -61,3 +61,7 @@ packages/*/package-lock.json
 # idea files
 .idea
 specs/
+
+# seed script output
+.seed-keys/
+.seed-output.json
